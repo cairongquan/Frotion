@@ -1,3 +1,5 @@
+import {glyph} from './picker.js'
+import {FileText,ArrowUpRight} from 'lucide'
 import {Node} from '@tiptap/core'
 import {createElement,ChevronRight,Plus} from 'lucide'
 export function uid(){return Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')}
@@ -9,7 +11,7 @@ export function normalize(pages,copy=false){
   ids.set(old,p.id);used.add(p.id)
  }
  function remap(n){
-  if(n.type==='pageLink')n.attrs.target=ids.get(n.attrs.target)||n.attrs.target
+  if(n.type==='pageLink'||n.type==='pageJump')n.attrs.target=ids.get(n.attrs.target)||n.attrs.target
   n.content?.forEach(remap)
  }
  const map=new Map(pages.map(p=>[p.id,p]))
@@ -108,4 +110,62 @@ export function tree({pages,active,query,button,redraw,add,change}){
   const h=heading('我的页面');h.title='拖到这里移至顶层';drop(h,null)
   children.get(null)?.forEach(p=>branch(p,0,false))
  }
+}
+function pageLabel(p){
+ const icon=document.createElement('i'),label=document.createElement('span')
+ icon.append(p?.icon?glyph(p.icon):createElement(FileText))
+ label.textContent=p?(p.title||'无标题'):'页面已移除'
+ return [icon,label]
+}
+export function pageJump(pages,open){
+ return Node.create({
+  name:'pageJump',group:'block',atom:true,draggable:true,
+  addAttributes:()=>({target:{default:''}}),
+  parseHTML:()=>[{tag:'div[data-jump]',getAttrs:e=>({target:e.dataset.jump})}],
+  renderHTML({node}){return ['div',{'data-jump':node.attrs.target},this.options.label(node)]},
+  addOptions(){return {label:n=>pageLabel(pages().find(p=>p.id===n.attrs.target))[1].textContent}},
+  renderText({node}){return this.options.label(node)},
+  addNodeView(){return ({node})=>{
+   const dom=document.createElement('div'),find=()=>pages().find(p=>p.id===node.attrs.target)
+   const target=find()
+   dom.className='pageJump';dom.contentEditable='false';dom.tabIndex=0;dom.setAttribute('role','link')
+   dom.append(...pageLabel(target),createElement(ArrowUpRight))
+   if(!target)dom.setAttribute('aria-disabled','true')
+   dom.onmousedown=e=>e.preventDefault()
+   dom.onclick=()=>{const p=find();if(p)open(p)}
+   dom.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();dom.click()}}
+   return {dom,stopEvent:()=>true}
+  }}
+ })
+}
+export function choosePage(editor,pages,current){
+ const dialog=document.createElement('dialog'),input=document.createElement('input'),list=document.createElement('div')
+ dialog.className='jumpPicker';input.placeholder='搜索要链接的页面…';input.type='search'
+ dialog.append(input,list);document.body.append(dialog)
+ const choices=pages().filter(p=>p!==current)
+ const render=()=>{
+  list.replaceChildren()
+  for(const p of choices){
+   if(!(p.title||'无标题').toLowerCase().includes(input.value.trim().toLowerCase()))continue
+   const b=document.createElement('button')
+   b.append(...pageLabel(p))
+   const parent=choices.find(q=>q.id===p.parent)
+   if(parent){const hint=document.createElement('small');hint.textContent=parent.title||'无标题';b.append(hint)}
+   b.onclick=()=>{
+    dialog.close()
+    if(!editor.isDestroyed)editor.chain().focus().insertContent([{type:'pageJump',attrs:{target:p.id}},{type:'paragraph'}]).run()
+   }
+   list.append(b)
+  }
+  if(!list.childElementCount)list.textContent=choices.length?'没有匹配的页面':'请先新建另一个页面'
+ }
+ input.oninput=render
+ input.onkeydown=e=>{
+  if(e.isComposing)return
+  if(e.key==='Enter'){e.preventDefault();list.querySelector('button')?.click()}
+  if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus()}
+ }
+ dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+ dialog.onclose=()=>dialog.remove()
+ render();dialog.showModal();input.focus()
 }

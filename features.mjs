@@ -19,6 +19,24 @@ try{
  const drag=async(a,b)=>{await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(b.x,b.y,{steps:10});await p.mouse.up()}
  const pos=async sel=>(await p.locator(sel).first().boundingBox())
  await p.waitForTimeout(650);await p.goto(url);await wait('#rows button')
+ if(process.env.FOCUS_TEST){
+  await click('#create');await p.fill('#title','阅读目录');await key('Enter');await wait('.ProseMirror:focus')
+  await p.keyboard.insertText('/');await wait('#slash button')
+  assert.equal(await p.locator('#slash button:has-text("提示框")').count(),0)
+  await p.keyboard.insertText('页面引用');await wait('#slash button:has-text("链接到页面")');await key('Enter')
+  await wait('.jumpPicker input');await p.fill('.jumpPicker input','一周');await key('Enter')
+  await wait('.pageJump');await saved()
+  await click('#more');await click('#gallery');await wait('.coverGallery')
+  assert.equal(await p.locator('.coverGallery div button').count(),6)
+  await shot('covers');await click('.coverGallery button:has-text("蓝调时刻")')
+  await wait('#land[data-preset="2"]');await saved();await shot('jump')
+  await p.reload();await click('#rows button:has-text("阅读目录")');await wait('#land[data-preset="2"]')
+  await click('.pageJump');await p.waitForFunction(()=>document.querySelector('#title').value==='我的一周')
+  await p.fill('#title','更新标题');await saved();await click('nav button:has-text("阅读目录")')
+  await wait('.pageJump:has-text("更新标题")');await p.focus('.pageJump');await key('Enter')
+  await p.waitForFunction(()=>document.querySelector('#title').value==='更新标题')
+  console.log('PASS link picker, navigation, rename, keyboard, six covers, reload, compact slash')
+ }else{
  await click('#create');await p.fill('#title','设计手记')
  await p.dragAndDrop('nav .treeRow:last-child','nav .treeRow:nth-child(2)')
  await wait('nav [title=折叠]:visible')
@@ -182,5 +200,6 @@ try{
  const box=await pos('li[data-checked] input'),label=await pos('li[data-checked] p')
  assert(Math.abs(box.y+box.height/2-label.y-label.height/2)<2)
  console.log('PASS table 3x3, Tab, growth, reorder, resize, header, reload, fullscreen, sidebar, spellcheck, caption, dismiss')
+ }
  }
 }finally{await browser?.close();s.kill();await new Promise(r=>setTimeout(r,350));rmSync(dir,{recursive:true,force:true})}
