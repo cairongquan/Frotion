@@ -1,0 +1,17 @@
+*
+!package.json
+!package-lock.json
+!app.js
+!grid.js
+!snippet.js
+!pages.js
+!blocks.js
+!media.js
+!build.mjs
+!picker.js
+!writing.js
+!server.py
+!public/
+public/*
+!public/index.html
+!public/style.css

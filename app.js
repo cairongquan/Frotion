@@ -1,0 +1,308 @@
+import {tables,insertTable} from './grid.js'
+import {Code as Snippet} from './snippet.js'
+import {tree,expand,normalize,uid,pageLink} from './pages.js'
+import {Picture,mediaProps,coverControls,exportData,restoreMedia,imagePanel} from './media.js'
+import {Column,Split} from './blocks.js'
+import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon} from "lucide"
+import {glyph,setupPicker} from './picker.js'
+import {extensions,attach} from './writing.js'
+import {Editor} from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import TaskList from '@tiptap/extension-task-list'
+import TaskItem from '@tiptap/extension-task-item'
+import Placeholder from '@tiptap/extension-placeholder'
+import {createElement,Upload,Search,SquarePen,Download,PanelLeft,Star,Ellipsis,Bold,Italic,Underline,Strikethrough,Heading1,Heading2,Heading3,List,ListOrdered,ListTodo,Quote,Code,SquareCode,Minus,Undo2,Redo2,Type,Link} from 'lucide'
+const $=s=>document.querySelector(s), el=t=>document.createElement(t)
+const title=$('#title'),status=$('#save'),search=el('input')
+let rev,body,page,editor,timer,dirty=false,busy=false,conflict=false,seq=0
+let detach
+const sample='<h2>一周手记</h2><p>给自己留一点空白，记下这周最值得记住的事情。</p><blockquote><p>好的计划，始于知道什么可以暂时不做。</p></blockquote><h3>今天的三件事</h3><ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>整理上周的阅读笔记</p></li><li data-type="taskItem"><p>写下一个想深入了解的问题</p></li><li data-type="taskItem"><p>傍晚去河边散步</p></li></ul><hr><h3>随手记</h3><p>选中文字，用浮动工具栏调整<strong>粗细</strong>、<em>斜体</em>或添加链接。</p>'
+const api=(method='GET')=>fetch('/api',{method,headers:{'Content-Type':'application/json','X-Folio-Format':'2'},body:method==='PUT'?JSON.stringify({rev,body}):undefined})
+function change(){
+ if(page&&!library)page.edited=Date.now()
+ dirty=true;seq++;clearTimeout(timer)
+ if(conflict)return
+ status.textContent='待保存';timer=setTimeout(save,550)
+}
+async function save(){
+ if(!dirty||busy||conflict)return
+ busy=true;let sent=seq
+ try{
+  const r=await api('PUT')
+  if(r.status===409){conflict=true;status.textContent='有冲突，请导出后刷新';return}
+  if(r.status===413){status.textContent='正文过大，请导出并精简';return}
+  if(!r.ok)throw Error()
+  rev=(await r.json()).rev
+  dirty=sent!==seq
+  status.textContent=dirty?'待保存':'已保存'
+  if(dirty)timer=setTimeout(save,100)
+ }catch{status.textContent='保存失败，请导出';timer=setTimeout(save,5000)}
+ finally{busy=false}
+}
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
+document.onvisibilitychange=()=>{if(document.hidden)save()}
+function download(name,text){
+ const a=el('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+function bind(id,icon,fn){const b=$(id);b.prepend(createElement(icon));b.onclick=fn;b.ariaLabel=b.title||b.textContent}
+function resize(){title.style.height='auto';title.style.height=title.scrollHeight+'px'}
+new ResizeObserver(resize).observe($('article'))
+let library=false,tab='recent',desc=true
+const label=p=>p.title||'无标题'
+const newer=(a,b)=>(Number(b.edited)||0)-(Number(a.edited)||0)
+const live=()=>body.pages.filter(p=>!p.trash)
+function recycle(p){
+ const batch=uid(),ids=new Set([p.id])
+ for(let i=0;i<body.pages.length;i++){
+  const count=ids.size
+  for(const q of live())if(ids.has(q.parent))ids.add(q.id)
+  if(ids.size===count)break
+ }
+ if(!confirm('将「'+label(p)+'」及其子页面（共 '+ids.size+' 页）移入回收站？'))return
+ for(const q of live())if(ids.has(q.id))q.trash=batch
+ change();home('all')
+}
+function recover(p){
+ const list=body.pages.filter(q=>q.trash===p.trash)
+ for(const q of list)delete q.trash
+ for(const q of list)if(!live().some(a=>a.id===q.parent))q.parent=null
+ openPage(p);change()
+}
+const ctx=$('#pageMenu')
+function context(p,x,y){
+ ctx.replaceChildren()
+ function item(name,fn){
+  const b=el('button')
+  const symbol=name.startsWith('恢复')?RestoreIcon:name==='移入回收站'?Trash2:name==='打开页面'?FileText:name==='重命名'?SquarePen:name==='新建子页面'?Plus:name==='移至顶层'?ArrowUp:Star
+  b.append(createElement(symbol),name);b.onclick=()=>{ctx.hidden=true;fn()};ctx.append(b)
+ }
+ if(p.trash)item('恢复页面及同批子页面',()=>recover(p))
+ else{
+  item('打开页面',()=>openPage(p))
+  item('重命名',()=>{openPage(p);title.select()})
+  item('新建子页面',()=>newPage(p))
+  item(p.star?'取消收藏':'加入收藏',()=>{p.star=!p.star;change();nav();if(library)renderRows()})
+  if(p.parent)item('移至顶层',()=>{p.parent=null;change();nav()})
+  item('移入回收站',()=>recycle(p))
+ }
+ ctx.hidden=false;ctx.style.left=Math.max(5,Math.min(x,innerWidth-ctx.offsetWidth-6))+'px'
+ ctx.style.top=Math.max(5,Math.min(y,innerHeight-ctx.offsetHeight-6))+'px'
+}
+document.addEventListener('pointerdown',e=>{if(!ctx.contains(e.target))ctx.hidden=true},true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape')ctx.hidden=true})
+bind('#trash',Trash2,()=>{$('#query').value='';home('trash')})
+$('#deletePage').onclick=()=>recycle(page)
+function pageButton(p){
+ const b=el('button'),s=el('span'),icon=el('i')
+ icon.append(p.icon?glyph(p.icon):createElement(FileText));s.textContent=label(p);b.append(icon,s)
+ b.onclick=()=>p.trash?recover(p):openPage(p)
+ b.oncontextmenu=e=>{e.preventDefault();context(p,e.clientX,e.clientY)}
+ const more=el('i');more.className='pageMore';more.title='页面操作';more.append(createElement(Ellipsis))
+ more.onclick=e=>{e.stopPropagation();context(p,e.clientX,e.clientY)}
+ b.append(more)
+ return b
+}
+function nav(){
+ const n=$('nav');n.replaceChildren()
+ tree({pages:live(),active:library?null:page,query:search.value.trim().toLowerCase(),button:pageButton,redraw:nav,add:newPage,change})
+ $('#home').classList.toggle('active',library)
+ if(library){$('#crumb').textContent='';return}
+ $('#crumb').replaceChildren(page.icon?glyph(page.icon):createElement(FileText),'  '+label(page))
+ const parent=body.pages.find(p=>p.id===page.parent)
+ if(parent){
+  const up=el('button');up.textContent=label(parent)+'  /';up.onclick=()=>openPage(parent);$('#crumb').prepend(up)
+ }
+ $('#promote').hidden=!parent
+ const symbol=$('#symbol')
+ if(symbol.dataset.last!==page.icon){
+  symbol.replaceChildren(glyph(page.icon));symbol.dataset.last=page.icon
+ }
+ symbol.hidden=!!(!page.icon)
+ $('#addIcon').hidden=!!page.icon
+ $('#pageActions').hidden=!!page.cover&&!!page.icon
+ $('#star svg').style.fill=page.star?'#edbc49':'none'
+ $('#star svg').style.color=page.star?'#edbc49':''
+}
+function renderRows(){
+ $('.library-title h1').textContent=tab==='trash'?'回收站':'库'
+ const rows=$('#rows');rows.replaceChildren()
+ const q=$('#query').value.toLowerCase().trim()
+ for(const key of ['all','recent','liked'])$('#'+key).classList.toggle('active',tab===key)
+ let list=body.pages.filter(p=>!!p.trash===(tab==='trash')&&(tab!=='liked'||p.star)&&label(p).toLowerCase().includes(q))
+ if(tab==='recent')list=list.sort(newer).slice(0,20)
+ list.sort((a,b)=>desc?newer(a,b):newer(b,a))
+ for(const p of list){
+  const row=pageButton(p),d=el('time')
+  const date=new Date(p.edited)
+  d.textContent=p.edited&&Number.isFinite(date.getTime())?date.toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'—'
+  row.append(d);rows.append(row)
+ }
+ if(!list.length){
+  const empty=el('div');empty.className='empty'
+  empty.append(createElement(q?Search:Star),q?'没有匹配的页面':tab==='trash'?'回收站为空':'还没有收藏。打开页面，点右上角的星标即可收藏。')
+  const action=el('button');action.textContent=q?'清除搜索':'浏览全部页面'
+  action.onclick=()=>{if(q){$('#query').value='';renderRows()}else home('all')}
+  empty.append(action);rows.append(empty)
+ }
+}
+function view(isHome){
+ library=isHome
+ $('#library').hidden=!library
+ for(const id of ['scroll','star','more'])$('#'+id).hidden=library
+ $('#options').hidden=$('#icons').hidden=true
+ document.body.classList.remove('open')
+}
+function home(key='recent'){
+ if(key==='trash')$('#query').value=''
+ if(!body)return
+ document.activeElement.blur();$('#batch').hidden=true;$('#blockMenu').hidden=true
+ view(true);tab=key;nav();renderRows()
+}
+bind('#home',House,()=>home())
+bind('#fav',Star,()=>home('liked'))
+bind('#recent',Clock,()=>home())
+bind('#liked',Star,()=>home('liked'))
+bind('#all',Files,()=>home('all'))
+bind('#sort',ArrowDownUp,()=>{desc=!desc;$('#sort').classList.toggle('reverse',!desc);renderRows()})
+bind('#find',Search,()=>{const box=$('#search');box.hidden=!box.hidden;search.value='';nav();if(!box.hidden)search.focus()})
+bind('#lookup',Search,()=>{const q=$('#query');q.hidden=!q.hidden;q.value='';renderRows();if(!q.hidden)q.focus()})
+$('#query').oninput=renderRows
+$('#create').onclick=()=>$('#new').click()
+$('#names').prepend(createElement(FileText));$('#dates').prepend(createElement(Clock))
+function theme(dark){
+ document.body.classList.toggle('dark',dark)
+ $('#theme').replaceChildren(createElement(dark?Sun:Moon))
+}
+theme(localStorage.appearance!=='light')
+$('#theme').onclick=()=>{const dark=!document.body.classList.contains('dark');theme(dark);localStorage.appearance=dark?'dark':'light'}
+const showCover=coverControls(()=>page,()=>{layout();change()})
+function layout(){
+ showCover()
+ const font=page.font===true?'serif':page.font||'sans'
+ for(const b of document.querySelectorAll('[data-font]'))b.classList.toggle('active',b.dataset.font===font)
+ $('article').classList.toggle('mono',font==='mono')
+ $('article').classList.toggle('tiny',!!page.tiny)
+ $('#tiny').classList.toggle('active',!!page.tiny)
+ $('#wide').classList.toggle('active',!!page.wide)
+ $('article').classList.toggle('wide',!!page.wide)
+ $('article').classList.toggle('serif',font==='serif')
+ $('#scroll').classList.toggle('plain',!page.cover)
+ $('#addCover').hidden=!!page.cover
+ $('#pageActions').hidden=!!page.cover&&!!page.icon
+ $('#cover').textContent=page.cover?'移除封面':'添加封面'
+}
+function openPage(p){
+ for(let a=body.pages.find(q=>q.id===p.parent);a;a=body.pages.find(q=>q.id===a.parent))expand(a)
+ view(false)
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  $('#scroll').animate([{opacity:0.4,transform:'translateY(3px)'},{opacity:1,transform:'none'}],{duration:150,easing:'ease-out'})
+ detach?.();editor?.destroy();page=p;title.value=p.title;layout();nav()
+ document.body.classList.remove('open')
+ $('#scroll').scrollTop=0
+ editor=new Editor({element:$('#edit'),editorProps:{...mediaProps(()=>editor),attributes:{spellcheck:'false'}},extensions:[...tables,Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 打开命令菜单'})],content:p.doc,
+ onUpdate:({editor})=>{p.doc=editor.getJSON();change()},
+ onTransaction:({editor})=>buttons.forEach(([b,n,a])=>b.classList.toggle('active',!!n&&editor.isActive(n,a)))})
+ $('#icons').hidden=true; p.doc=editor.getJSON();resize();detach=attach(editor,buttons,live)
+}
+const buttons=[]
+for(const [label,icon,cmd,n,args] of [
+ ['正文',Type,'setParagraph','paragraph'],...[Heading1,Heading2,Heading3].map((ic,i)=>['标题 '+(i+1),ic,'toggleHeading','heading',{level:i+1}]),
+ ['加粗',Bold,'toggleBold','bold'],['斜体',Italic,'toggleItalic','italic'],['下划线',Underline,'toggleUnderline','underline'],['删除线',Strikethrough,'toggleStrike','strike'],
+ ['链接',Link,'link','link'],['待办',ListTodo,'toggleTaskList','taskList'],['项目列表',List,'toggleBulletList','bulletList'],['编号列表',ListOrdered,'toggleOrderedList','orderedList'],
+ ['引用',Quote,'toggleBlockquote','blockquote'],['行内代码',Code,'toggleCode','code'],['代码块',SquareCode,'toggleCodeBlock','codeBlock'],['分隔线',Minus,'setHorizontalRule'],['撤销',Undo2,'undo'],['重做',Redo2,'redo']
+]){
+ const b=el('button');b.title=b.ariaLabel=label;b.append(createElement(icon))
+ b.onmousedown=e=>e.preventDefault()
+ b.onclick=()=>{
+  let chain=editor.chain().focus()
+  if(cmd!=='link')return chain[cmd](args).run()
+  const href=prompt('链接地址（清空即移除）',editor.getAttributes('link').href||'https://')
+  if(href===null)return
+  if(!href)return chain.extendMarkRange('link').unsetLink().run()
+  if(/^https?:\/\//i.test(href))chain.extendMarkRange('link').setLink({href}).run()
+ }
+ buttons.push([b,n,args]);$('#tools').append(b)
+}
+$('#search').append(createElement(Search),search);search.placeholder='搜索页面';search.oninput=nav
+bind('#toggle',PanelLeft,()=>document.body.classList.toggle(innerWidth<=850?'open':'closed'))
+function newPage(parent=null){
+ const p={id:uid(),parent:parent?.id||null,title:'',icon:'',doc:'<p></p>'}
+ body.pages.push(p);search.value='';openPage(p);change();title.focus()
+}
+bind('#new',SquarePen,()=>newPage())
+$('#child').onclick=()=>newPage(page)
+$('#promote').onclick=()=>{page.parent=null;nav();change()}
+$('#insertTable').onclick=()=>insertTable(editor)
+$('#insertImage').onclick=()=>imagePanel(editor)
+bind('#backup',Download,async()=>{
+ try{download('folio.json',await exportData(body))}catch(e){alert(e.message)}
+})
+bind('#star',Star,()=>{page.star=!page.star;nav();change()})
+bind('#more',Ellipsis,()=>$('#options').hidden=!$('#options').hidden)
+for(const b of document.querySelectorAll('[data-font]'))b.onclick=()=>{page.font=b.dataset.font;layout();change()}
+for(const key of ['wide','tiny','cover'])$('#'+key).onclick=()=>{page[key]=!page[key];layout();change()}
+$('#md').onclick=()=>download('note.txt',page.title+'\n\n'+editor.getText())
+title.oninput=()=>{page.title=title.value;resize();nav();change()}
+title.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();editor.commands.focus('start')}}
+bind('#addIcon',Smile,()=>$('#symbol').click())
+bind('#addCover',Landscape,()=>$('#cover').click())
+setupPicker($('#icons'),$('#symbol'),value=>{page.icon=value;nav();change()})
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.keyCode===229||!body)return
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save()}
+ if(e.key==='Escape')$('#options').hidden=true
+})
+document.addEventListener('click',e=>{
+ if(!e.target.closest('#more'))$('#options').hidden=true
+ if(!e.composedPath().includes(document.querySelector('#icons'))&&!e.target.closest('#symbol,#addIcon'))$('#icons').hidden=true
+ if(!e.target.closest('aside,#toggle'))document.body.classList.remove('open')
+})
+async function load(){
+ try{
+  const r=await api()
+  if(!r.ok)throw Error()
+  const x=await r.json();rev=x.rev;body=x.body||{pages:[{icon:'🧭',title:'我的一周',cover:true,doc:sample}]}
+  normalize(body.pages)
+  $('main').hidden=false;openPage(live()[0]||body.pages[0])
+  if(!x.body)change()
+  home()
+ }catch(e){console.error(e);$('#error').hidden=false}
+}
+load()
+
+
+bind('#restore',Upload,()=>$('#file').click())
+$('#file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value=''
+ if(!f)return
+ try{
+  if(f.size>135000000)throw Error()
+  const x=JSON.parse(await f.text())
+  if(![1,2].includes(x.format)||!Array.isArray(x.pages)||!x.pages.length)throw Error()
+  for(const p of x.pages){
+   if(typeof p.title!=='string'||typeof p.icon!=='string'||p.doc.type!=='doc')throw Error()
+   editor.schema.nodeFromJSON(p.doc).check()
+  }
+  if(new Blob([JSON.stringify([body.pages,x.pages])]).size>7900000)throw Error()
+  if(!confirm('追加 '+x.pages.length+' 个页面？现有页面将保留。'))return
+  normalize(x.pages,true);await restoreMedia(x)
+  body.pages=body.pages.concat(x.pages);search.value='';openPage(x.pages.find(p=>!p.trash)||x.pages[0]);change();if(page.trash)home('trash')
+ }catch{alert('请检查备份格式、图片和大小（正文约 8 MB，媒体 90 MB）')}
+}
+const screenButton=$('#screen')
+screenButton.hidden=!document.fullscreenEnabled
+screenButton.onclick=async()=>{
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()
+ }catch{alert('浏览器未允许进入全屏。')}
+}
+document.addEventListener('fullscreenchange',()=>{
+ screenButton.textContent=(document.fullscreenElement?'退出全屏':'全屏')+' · Ctrl+Shift+F'
+})
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.repeat||!e.ctrlKey||!e.shiftKey||e.altKey||e.metaKey)return
+ const button=e.code==='KeyL'?$('#toggle'):e.code==='KeyF'?screenButton:null
+ if(!button||button.hidden)return
+ e.preventDefault();button.click()
+})

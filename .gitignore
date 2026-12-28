@@ -1,0 +1,14 @@
+node_modules/
+public/app.js
+data/
+.env
+*.sqlite*
+runtime.tar
+
+__pycache__/
+*.log
+*.pem
+.env.*
+*.db
+*.tar
+*.zip

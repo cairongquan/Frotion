@@ -1,0 +1,17 @@
+services:
+  folio:
+    image: folio-local:lan
+    build:
+      context: .
+      dockerfile: Dockerfile.lan
+    restart: unless-stopped
+    ports:
+      - "${FOLIO_IP:?Set the LAN IPv4 address}:8787:8787"
+    volumes:
+      - notes:/app/data
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+volumes:
+  notes:

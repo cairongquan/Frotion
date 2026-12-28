@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frotion</title><link rel="stylesheet" href="/style.css">
+<body>
+<p id="error" role="alert" hidden>工作区加载失败，请检查连接后刷新。</p>
+<aside>
+<div class="rail"><button id="home">主页</button><button id="fav" title="最爱"></button><button id="theme" title="切换浅色或深色"></button><button id="find" title="搜索页面"></button><button id="new" title="新建页面"></button></div>
+<label id="search" hidden></label><nav></nav>
+<button id="trash">回收站</button><footer><button id="restore">导入工作区</button><input hidden id="file" type="file" accept=".json"><button id="backup">导出工作区</button></footer>
+</aside>
+<main hidden>
+<header><button id="toggle" title="切换侧栏 · Ctrl+Shift+L"></button><span id="crumb"></span><span id="save"></span><button id="star" title="收藏"></button><button id="more" title="页面设置"></button></header>
+<section id="options" hidden><div id="fonts"><button data-font="sans">默认</button><button data-font="serif">衬线</button><button data-font="mono">等宽</button></div>
+<button id="tiny">小字号</button><button id="screen">全屏 · Ctrl+Shift+F</button><button id="wide">全宽显示</button><hr>
+<button id="child">新建子页面</button><button id="promote">移至顶层</button>
+<button id="insertTable">插入表格</button><button id="insertImage">插入图片</button><button id="uploadCover">上传封面</button><button id="cover">切换封面</button><button id="deletePage">移入回收站</button><button id="md">导出纯文本</button></section>
+<div id="library" hidden>
+<div class="shelf">
+<div class="library-title"><h1>库</h1><button id="create">新页面</button></div>
+<div class="filters"><button id="recent">最近</button><button id="liked">最爱</button><button id="all">全部</button>
+<button id="sort" title="切换时间排序"></button><button id="lookup" title="搜索库"></button></div>
+<input id="query" type="search" placeholder="搜索页面名称" hidden>
+<div class="columns"><span id="names">页面名称</span><span id="dates">上次编辑时间</span></div>
+<div id="rows"></div></div></div>
+<div id="scroll">
+<div id="banner" hidden><img id="bannerImg" hidden draggable="false" alt="页面封面"><div id="coverTools"><button id="replaceCover">更换封面</button><button id="moveCover">调整位置</button></div><svg id="land" viewBox="0 0 1400 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#acc6cc"/><stop offset=".65" stop-color="#f6dcc0"/><stop offset="1" stop-color="#efb189"/></linearGradient>
+<filter id="grain"><feTurbulence baseFrequency=".54" numOctaves="3" stitchTiles="stitch"/></filter></defs>
+<path fill="url(#sky)" d="M0 0h1400v250H0z"/><circle cx="885" cy="101" r="46" fill="#fff5d6"/>
+<path fill="#b4b5ab" d="M0 55L132 100 252 72 293 93 341 86 533 142 660 102 780 151 826 147 966 160 1150 94 1200 110 1400 31V250H0"/>
+<path fill="#879e9c" d="M0 18L100 59 146 58 247 106 330 125 430 163 567 139 680 169 766 181 934 184 1040 153 1093 146 1236 85 1310 105 1400 86V250H0"/>
+<path fill="#557776" d="M0 90L90 107 220 157 365 168 525 201 780 215 1000 198 1170 150 1250 146 1400 92V250H0"/>
+<path fill="#274c50" d="M0 126L140 174 253 189 412 231 639 250H0M950 250L1111 221 1298 180 1400 122V250"/>
+<path fill="none" stroke="#394d4a" stroke-width="2" d="M633 73q8 -1 13 5q5 -8 12 -9m16 -14q6 -1 10 4q4 -6 11 -7m-3 37q5 0 9 4q3 -5 9 -6"/>
+<path filter="url(#grain)" opacity=".16" d="M0 0h1400v250H0z"/></svg></div>
+<article><button id="symbol" title="更换图标"></button><div id="pageActions"><button id="addIcon">添加图标</button><button id="addCover">添加封面</button></div><section id="icons" hidden></section>
+<textarea spellcheck="false" id="title" rows="1" placeholder="无标题" aria-label="页面标题"></textarea>
+<div id="edit"></div></article></div></main>
+<section id="pageMenu" hidden></section><div id="marquee" hidden></div>
+<section id="batch" hidden><span></span><button data-do="copy">复制</button><button data-do="up">上移</button><button data-do="down">下移</button><button data-do="delete">删除</button></section>
+<div id="tools" hidden></div>
+<section id="blockMenu" hidden></section><section id="slash" hidden></section>
+<div id="handles" hidden></div><div id="guide" hidden></div>
+<script src="/app.js"></script></body></html>

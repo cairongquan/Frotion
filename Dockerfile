@@ -1,0 +1,15 @@
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY grid.js snippet.js pages.js media.js blocks.js build.mjs app.js picker.js writing.js .
+RUN npm run build
+FROM python:3.13-alpine
+WORKDIR /app
+COPY public/index.html public/style.css ./public/
+COPY --from=build /app/public/app.js ./public/
+COPY server.py .
+RUN mkdir /app/data && chown 10001 /app/data
+USER 10001
+ENV BIND=0.0.0.0
+CMD ["python","server.py"]
