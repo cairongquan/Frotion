@@ -32,8 +32,12 @@ try{
   await p.fill('.jumpPicker input','图标');await wait('.jumpRow[aria-level="3"]');await shot('tree')
   await key('Enter');await wait('.pageJump:has-text("图标")')
   await click('#more');await click('#gallery')
-  for(let i=1;i<=9;i++){
-   await click('.coverGallery footer button:last-child')
+  const pager=p.locator('.coverGallery footer')
+  for(let i=0;i<10;i++){
+   if(i)await click('.coverGallery footer button:last-child')
+   assert.equal(await pager.locator('span').innerText(),(i+1)+' / 10 · 56 款')
+   assert.equal(await pager.locator('button').first().isDisabled(),i===0)
+   assert.equal(await pager.locator('button').last().isDisabled(),i===9)
    assert.equal(await p.locator('.coverGallery div button').count(),i===9?2:6)
    if(i===4)await shot('gallery')
   }

@@ -314,13 +314,14 @@ export function coverControls(current,refresh){
   const pager=document.createElement('footer'),prev=make('button'),next=make('button'),status=make('span')
   prev.textContent='上一页';next.textContent='下一页'
   dialog.insertBefore(pager,upload);pager.append(prev,status,next)
-  let page=presets[p.preset]?Math.floor(p.preset/6):0
+  const pageSize=6,totalPages=Math.ceil(presets.length/pageSize)
+  let page=presets[p.preset]?Math.floor(p.preset/pageSize):0
   function render(){
    grid.replaceChildren()
-   prev.disabled=page===0;next.disabled=(page+1)*6>=presets.length
-   status.textContent=(page+1)+' / '+Math.ceil(presets.length)+' · '+presets.length+' 款'
+   prev.disabled=page===0;next.disabled=page+1>=totalPages
+   status.textContent=(page+1)+' / '+totalPages+' · '+presets.length+' 款'
    presets.forEach(([name],index)=>{
-   if(Math.floor(index/6)!==page)return
+   if(Math.floor(index/pageSize)!==page)return
    const b=document.createElement('button')
    b.append(artwork(index,true),name)
    b.setAttribute('aria-pressed',String(p.cover&&!valid(p.banner)&&(p.preset??0)===index))
