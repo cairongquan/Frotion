@@ -54,14 +54,18 @@ export const BookmarkBlock=Node.create({
   function close(){
    form?.remove();form=null
    document.removeEventListener('pointerdown',outside,true)
+   window.visualViewport?.removeEventListener('resize',place)
+   window.visualViewport?.removeEventListener('scroll',place)
    window.removeEventListener('resize',place)
    document.removeEventListener('scroll',place,true)
   }
   function place(){
    if(!form)return
+   const vp=window.visualViewport,low=(vp?.offsetTop||0)+6,high=low+(vp?.height||innerHeight)-12
+   form.style.maxHeight=Math.max(80,high-low)+'px'
    const b=dom.getBoundingClientRect(),w=form.offsetWidth,h=form.offsetHeight
    form.style.left=Math.max(6,Math.min(innerWidth-w-6,b.left+(b.width-w)/2))+'px'
-   form.style.top=Math.max(6,b.bottom+h+8<innerHeight?b.bottom+2:b.top-h-2)+'px'
+   form.style.top=Math.max(low,Math.min(high-h,b.bottom+h+2<=high?b.bottom+2:b.top-h-2))+'px'
   }
   function popup(){
    if(form){close();return}
@@ -82,6 +86,8 @@ export const BookmarkBlock=Node.create({
    }
    document.addEventListener('pointerdown',outside,true)
    document.addEventListener('scroll',place,true);window.addEventListener('resize',place)
+   window.visualViewport?.addEventListener('resize',place)
+   window.visualViewport?.addEventListener('scroll',place)
    place();input.focus()
   }
   function render(){

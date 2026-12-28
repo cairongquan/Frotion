@@ -1,0 +1,49 @@
+# Frotion · UI 与交互约定
+
+修改界面前先读本文件，再检查 public/style.css 中目标控件的所有选择器和媒体查询。
+样式值以 CSS 为准；本文件说明如何选用及验收。新增通用变量或变更时长时同步本文件。
+默认动效是产品体验的一部分。不要以关闭动画、隐藏控件或删减功能掩盖卡顿。
+
+## 1. 基础尺度
+
+- 色彩由 body / body.dark 提供：--paper 正文底、--rail 侧栏、--pop 浮层、--ink 主文字、--muted 次文字、--soft 辅助、--line 分隔、--hover 悬浮、--selection 选中、--focus 焦点。禁用硬编码白底黑字的弹窗。
+- 全局圆角用 --radius-item 6px、--radius-panel 10px、--radius-dialog 12px；浮层阴影用 --panelShadow，面板内边距 --panel-gutter 6px。避免一层弹窗嵌套另一层阴影。
+- 标准菜单 14px，图文间距 10px，内边距 6px 9px，--row-size 桌面 34px、触控 40px。普通图标 --icon-size 18px、紧凑工具 16px。使用 flex 居中，SVG 不收缩；长标题使用 min-width:0 和省略，正文允许换行。
+- 纯图标按钮设置中文 title、aria-label。开关同步 aria-checked，展开项 aria-expanded，格式选中 aria-pressed。Tab 可达，:focus-visible 可见。禁用项有 disabled，不能只降低透明度。
+- 浅深色、键盘、鼠标、粗指针都要检查。品牌名只在网页标题显示，不新增标识。
+
+## 2. 动效语言
+
+- --motion-press 85ms：短按反馈，scale .97；不得破坏已有 translate、居中锚点或抓取偏移。
+- --motion-hover 125ms：背景、图标色、工具条透明度。仅悬停出现的动作必须有触控或键盘入口。
+- --motion-panel 175ms：菜单、搜索、折叠子项、开关。lift 轻移 4px，settle 轻移 5px，reveal 用于淡入。
+- --motion-page 215ms：页面与对话框，--ease-enter 减速收尾。app.js 以毫秒读取此变量，禁止改成秒。连续切页取消上一段动画，同一目标不能叠加。
+- --motion-rail 235ms：侧栏布局使用 --ease-shift，触屏抽屉使用 transform 位移；关闭时指针立即穿透，动画结束才隐藏可见性。
+- 优先使用 opacity、translate、scale、transform；避免 transition:all、逐字动画、常驻 will-change。拖动、选区、光标、图片缩放和列宽应紧跟指针，定位属性不能缓动。
+- 仅当系统设置 prefers-reduced-motion:reduce 时使用兼容路径。JS 动效也需检查该偏好。功能不可依赖 animationend 才能完成。
+
+## 3. 组件检查清单
+
+| 范围 | 必查交互与布局 |
+| --- | --- |
+| 侧栏、库、面包屑 | 长标题不挤掉保存状态、收藏或更多按钮；树展开保留焦点及滚动；同一页面可同时在收藏和树出现。窄屏抽屉从遮罩关闭。 |
+| 标题、正文、待办、引用、分栏 | 标题随宽度重排；输入不重绘整棵树；中文组词期间不拦截 Enter；复选框与首行居中；窄屏分栏折回单栏。 |
+| 斜杠菜单、行内格式、块操作 | 选区不丢；菜单滚动不带动文档；上/下、Enter、Esc、外点分别测试；块手柄不得在同一块每次 pointermove 重算坐标。 |
+| Emoji、图标、封面 | 网格滚动不向外传播；先选中再显示正确页；图库每页 6 款，页数由数量推导；保留上传和位置调整。 |
+| 图片、代码 | 图片边缘手柄不缩放；图注跟正文宽度；预览、右键、复制、语言、换行、菜单均可操作。 |
+| 表格与多选 | 选择框不拦截点击；行列拖动跟手；宽表在块内滚动；批量操作条在窄屏可横滚，保留居中 transform。 |
+| 页面引用、书签 | 搜索保留祖先；跳转以 ID 而非标题为准；书签输入框避开软键盘；Esc 或外点保留占位；缺图、缺元数据仍可打开完整 URL。 |
+| 所有浮层 | 限制宽高、留屏幕边距、空间不足向上翻转。关闭后清理全局事件、观察器及动画帧。对话框用 showModal；不要让 Esc 同时关闭底层控件。 |
+
+## 4. 性能和验收门槛
+
+- 标题高频更新只改对应标题与面包屑。观察宽度而非反复响应自写的高度；同帧合并测量。只有展示工具条才计算格式状态。切换页面必须释放旧编辑器监听。
+- 先 npm ci，再 npm run build。以下 PowerShell 命令依次运行，Edge 测试用合成笔记；不要上传截图、数据库、日志、配置或凭据。
+  node ui.mjs
+  node test.mjs
+  node features.mjs
+  $env:FOCUS_TEST=1; node features.mjs; Remove-Item Env:FOCUS_TEST
+  $env:BOOKMARK_TEST=1; node features.mjs; Remove-Item Env:BOOKMARK_TEST
+  git diff --check
+- ui.mjs：1366、820、390 宽度，深浅主题、触控模拟、菜单尺寸、连续切页、输入和动效偏好。100 页、12 次连续标题输入时，无搜索条件下 nav 直接子节点增删必须为 0。同步计时仅用于诊断，不代表帧率。
+- 真机另测 iPad Safari 横竖屏、软键盘、分屏、快速切换、长文滚动与双指操作。模拟通过不可替代真机结论。

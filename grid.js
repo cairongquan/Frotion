@@ -62,14 +62,19 @@ function grid({editor:ed,view,node,getPos}){
   }
   badge.hidden=true
  }
- function schedule(){cancelAnimationFrame(raf);raf=requestAnimationFrame(position)}
+ function schedule(){
+  if(raf||dead)return
+  raf=requestAnimationFrame(()=>{raf=0;position()})
+ }
  const observer=new ResizeObserver(schedule);observer.observe(table);observer.observe(dom)
  ed.on('selectionUpdate',schedule);schedule()
  function track(e){
   if(drag||menu)return
   const cell=e.target.closest('td,th')
   if(!cell||cell.closest('table')!==table)return
-  row=cell.parentNode.rowIndex;col=cell.cellIndex;position()
+  const nextRow=cell.parentNode.rowIndex,nextCol=cell.cellIndex
+  if(nextRow===row&&nextCol===col)return
+  row=nextRow;col=nextCol;position()
  }
  table.onpointermove=track;table.onpointerdown=track
  function focus(r=row,c=col){

@@ -92,11 +92,26 @@ export function tree({pages,active,query,button,redraw,add,change}){
    a.append(createElement(icon));a.onclick=click;return a
   }
   const arrow=tool(ChevronRight,closed.has(p.id)?'展开':'折叠',()=>{
-   if(closed.has(p.id))expand(p);else closed.add(p.id)
+   const opening=closed.has(p.id),scroll=nav.scrollTop,focused=document.activeElement===arrow
+   if(opening)expand(p);else closed.add(p.id)
    redraw()
+   nav.scrollTop=scroll
+   const owner=Array.from(nav.querySelectorAll('[aria-expanded]')).find(a=>a.parentElement.querySelector('.pageEntry')?.dataset.pageId===p.id)
+   if(!owner)return
+   if(focused)owner.focus({preventScroll:true})
+   owner.classList.add('turning')
+   if(opening){
+    let next=owner.parentElement.nextElementSibling
+    while(next?.classList.contains('treeRow')&&Number(next.dataset.depth)>depth){
+     next.classList.add('revealed')
+     next=next.nextElementSibling
+    }
+   }
   })
   arrow.classList.toggle('expanded',!closed.has(p.id))
+  row.dataset.depth=depth
   if(!kids||flat)arrow.style.visibility='hidden'
+  else arrow.setAttribute('aria-expanded',String(!closed.has(p.id)))
   b.className='pageEntry'
   row.append(arrow,b,tool(Plus,'添加子页面',()=>add(p)))
   nav.append(row)

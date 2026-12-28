@@ -24,6 +24,7 @@ function button(icon,name){
 function place(panel,rect,above=false){
  const vp=window.visualViewport,low=(vp?.offsetTop||0)+8,high=low+(vp?.height||innerHeight)-16
  panel.hidden=false
+ panel.style.setProperty('--available-height',Math.max(80,high-low)+'px')
  const h=panel.offsetHeight,w=panel.offsetWidth
  const up=rect.top-low,down=high-rect.bottom
  const flip=above?up>h+8||up>down:down<h+8&&up>down
@@ -71,7 +72,11 @@ export function attach(ed,buttons,pages,linkPage){
  function highlight(){
   Array.from(menu.querySelectorAll('button')).forEach((b,i)=>b.classList.toggle('active',i===active))
   const b=menu.querySelector('button.active')
-  if(b)b.scrollIntoView({block:'nearest'})
+  if(b){
+   const top=b.offsetTop,bottom=top+b.offsetHeight
+   if(top<menu.scrollTop)menu.scrollTop=top
+   else if(bottom>menu.scrollTop+menu.clientHeight)menu.scrollTop=bottom-menu.clientHeight
+  }
  }
  function commands(from,to,filter){
   const ref=filter.startsWith('@')
@@ -106,6 +111,11 @@ export function attach(ed,buttons,pages,linkPage){
   if(ed.state.selection.$anchorCell){hide();return}
   if(!empty){
    menu.hidden=true;slash=null;handles.hidden=true
+   for(const [button,name,attrs] of buttons){
+    if(!name)continue
+    const active=ed.isActive(name,attrs)
+    button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))
+   }
    const sel=getSelection()
    if(sel.rangeCount&&root.contains(sel.anchorNode))place(tools,sel.getRangeAt(0).getBoundingClientRect(),true)
    return
@@ -123,7 +133,10 @@ export function attach(ed,buttons,pages,linkPage){
   if(!match)dismissed=''
   if(matchMedia('(pointer:coarse)').matches)show(root.children[$from.index(0)])
  }
- function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(sync)}
+ function schedule(){
+  if(frame)return
+  frame=requestAnimationFrame(()=>{frame=0;sync()})
+ }
  ed.on('transaction',schedule);ed.on('focus',schedule);ed.on('blur',schedule)
  on(root,'compositionend',schedule)
  on(root,'compositionstart',hide)
@@ -230,10 +243,11 @@ export function attach(ed,buttons,pages,linkPage){
   if(e.pointerType==='touch')return
   let n=e.target
   while(n&&n.parentElement!==root)n=n.parentElement
+  if(n&&!handles.hidden&&block===n)return
   if(n)show(n)
  })
  on(document,'pointermove',e=>{
-  if(!drag&&!e.target.closest('#edit,#handles,article'))handles.hidden=true
+  if(!drag&&!handles.hidden&&!e.target.closest('#edit,#handles,article'))handles.hidden=true
  })
  function pos(index){
   let n=0

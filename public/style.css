@@ -4,12 +4,12 @@ button,input,textarea{font:inherit;color:inherit;background:none;border:0;outlin
 button,#search,header{display:flex;align-items:center;gap:9px}
 button,#search{padding:7px 9px;cursor:pointer;border-radius:6px;min-height:34px;text-align:left}
 button:hover,button.active,#search:hover,#search:focus-within{background:#37352f0e;color:#272623}
-button:focus-visible{outline:2px solid #509bd6}
+button:focus-visible{outline:2px solid var(--focus)}
 svg.lucide{width:18px;height:18px;stroke-width:1.8;flex:none}
 aside{background:#f8f8f7;color:#696863;flex:0 0 240px;padding:8px 10px;display:flex;flex-direction:column;border-right:1px solid #eee}
 aside button,section:not(#icons) button{width:100%}
 #search input{width:100%;padding:0}
-small{font-size:12px;color:#92918b;margin:26px 10px 8px}
+small{font-size:12px;color:var(--soft);margin:0}
 nav{overflow:auto}nav span,#crumb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 footer{margin-top:auto;padding-top:12px}
 main{flex:1;min-width:0;position:relative}
@@ -49,11 +49,27 @@ button svg,#search svg{width:18px;height:18px;stroke-width:1.8;flex:none}
 ul[data-type=taskList]>li{display:flex;gap:9px;align-items:baseline}
 ul[data-type=taskList]>li>div{flex:1;min-width:0}
 [hidden]{display:none!important}
-@keyframes lift{from{opacity:0;transform:translateY(4px) scale(.99)}to{opacity:1;transform:none}}
+/* Durations are milliseconds; app.js reads --motion-page for interrupted navigation. */
+:root{
+ --motion-press:85ms;--motion-hover:125ms;--motion-panel:175ms;--motion-page:215ms;--motion-rail:235ms;
+ --ease-enter:cubic-bezier(.2,.75,.22,1);--ease-shift:cubic-bezier(.32,0,.18,1);
+ --radius-item:6px;--radius-panel:10px;--radius-dialog:12px;--row-size:34px;--icon-size:18px;
+ --focus:#2383e2;--panel-gutter:6px
+}
+@keyframes lift{from{opacity:.2;translate:0 4px;scale:.99}to{opacity:1;translate:0 0;scale:1}}
+@keyframes settle{from{opacity:.45;translate:0 5px}to{opacity:1;translate:0 0}}
+@keyframes reveal{from{opacity:.3}to{opacity:1}}
+@keyframes mark{0%{scale:.9}55%{scale:1.12}100%{scale:1}}
 @keyframes appear{from{opacity:.15}to{opacity:1}}
-section,#tools,#handles{animation:lift .13s ease-out}
-button{transition:background-color .12s,color .12s,transform .12s}
-button:active{transform:scale(.96)}
+section,#tools,.webForm{animation:lift var(--motion-panel) var(--ease-enter)}
+#handles,.picBar{animation:reveal var(--motion-hover) var(--ease-enter)}
+button,.treeRow,.pageJump,.webCard,.pageRef{
+ transition-property:background-color,color,box-shadow,scale,opacity;
+ transition-duration:var(--motion-hover);transition-timing-function:var(--ease-enter)
+}
+button:not(:disabled):not(.gridCanvas>button,.resizeEdge,#handles button,.pageEntry):active{
+ scale:.97;transition-duration:var(--motion-press)
+}
 #symbol svg,#symbol img{width:66px;height:66px;stroke-width:1.65}
 #symbol>*{animation:lift .16s ease-out}
 #crumb img,nav img,#crumb svg{width:17px;height:17px;vertical-align:middle}
@@ -95,7 +111,7 @@ button:active{transform:scale(.96)}
 [data-type=details].is-open>button:before{transform:rotate(90deg)}
 [data-type=detailsContent]{animation:lift .15s ease-out}
 mark{border-radius:3px;padding:1px 0;color:inherit}
-li[data-checked=true]>div{animation:appear .2s}
+li[data-checked=true]>div{animation:appear var(--motion-panel) var(--ease-enter)}
 @media(max-width:650px),(pointer:coarse){
  article,article.wide{width:auto;margin:0 16px 0 58px}
  #handles button{width:27px;min-height:32px;justify-content:center}
@@ -136,7 +152,7 @@ nav{flex:1;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 header{height:44px;color:var(--muted);padding:0 11px}
 #scroll,#library{height:calc(100% - 44px);overflow:auto}
 #save{color:var(--soft);font-size:12px}
-#library{animation:lift .16s ease-out}
+#library{animation:settle var(--motion-page) var(--ease-enter)}
 .shelf{width:min(100% - 14vw,1100px);margin:44px auto 120px}
 .library-title{justify-content:space-between;margin-bottom:13px}
 .library-title h1{font-size:34px;font-weight:700;margin:0;line-height:1.4}
@@ -184,7 +200,7 @@ body.dark{--selection:#3989d547;--panelShadow:0 0 0 1px #ffffff12,0 3px 5px #000
 body :is(section,#tools,#slash,#icons),body.dark :is(section,#tools,#slash,#icons){box-shadow:var(--panelShadow);border:0;border-radius:10px}
 ::selection{background:var(--selection);color:inherit}
 aside,main{min-height:0}
-aside{flex-basis:270px;padding:8px 9px;transition:flex-basis .18s ease,padding .18s ease,transform .18s ease,opacity .14s ease;overflow:hidden}
+aside{flex-basis:270px;padding:8px 9px;transition:flex-basis var(--motion-rail) var(--ease-shift),padding var(--motion-rail) var(--ease-shift),transform var(--motion-rail) var(--ease-enter),opacity var(--motion-panel) var(--ease-enter),visibility 0s;overflow:hidden}
 aside>*{min-width:248px}
 .rail{height:35px;margin-bottom:7px}
 .rail button{color:var(--muted)}
@@ -229,7 +245,7 @@ article:has(:is(#pageActions,#title,#symbol):hover) #pageActions,#pageActions:fo
 #icons .swatches{padding:12px 0 3px}
 #blockMenu{position:fixed;width:210px;max-height:min(420px,50dvh);overflow:auto;overscroll-behavior:contain;z-index:15}
 #blockMenu small{margin:7px 9px 4px;display:block}
-#blockMenu button{min-height:32px;gap:10px}
+#blockMenu button{min-height:var(--row-size);gap:10px}
 #blockMenu button:disabled{opacity:.36;cursor:default}
 #blockMenu button.danger{color:#dc5854;border-top:1px solid var(--line);margin-top:3px;padding-top:9px}
 .ProseMirror .targeted{background:var(--selection);border-radius:4px}
@@ -244,12 +260,12 @@ article:has(:is(#pageActions,#title,#symbol):hover) #pageActions,#pageActions:fo
 #tools button{border-radius:4px}
 #tools button:nth-child(4),#tools button:nth-child(9),#tools button:nth-child(16){margin-right:4px;box-shadow:4px 0 0 -1px var(--pop),5px 0 0 -1px var(--line)}
 @media(min-width:851px){
- body.closed aside{display:flex;flex-basis:0;padding-inline:0;opacity:0;border:0;pointer-events:none;visibility:hidden}
+ body.closed aside{display:flex;flex-basis:0;padding-inline:0;opacity:0;border:0;pointer-events:none;visibility:hidden;transition-delay:0s,0s,0s,0s,var(--motion-rail)}
 }
 @media(max-width:850px){
- body:not(.open) aside{display:flex;transform:translateX(-104%);visibility:hidden;pointer-events:none}
- body.open aside{width:270px}
- body.open main:after{content:'';position:absolute;inset:0;background:#0003;z-index:8}
+ body:not(.open) aside{display:flex;transform:translateX(-104%);visibility:hidden;pointer-events:none;transition-delay:0s,0s,0s,0s,var(--motion-rail)}
+ body.open aside{width:min(270px,94vw)}
+ body.open main:after{content:'';position:absolute;inset:0;background:#0003;z-index:8;animation:reveal var(--motion-panel) var(--ease-enter)}
 }
 @media(max-width:650px),(pointer:coarse){
  article,article.wide{width:auto}
@@ -451,3 +467,90 @@ ul[data-type=taskList]>li>div>p:first-child{margin-top:0}
 .webCard svg{width:20px;height:20px;color:var(--muted)}
 .webCard span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.45;margin-top:3px}
 .webCard small{padding:0;margin:10px 0 0;color:var(--muted);font-size:13px}
+
+/* Shared control geometry. Keep press feedback separate from positioning transforms. */
+body.dark{--focus:#539fea}
+:is(button,input,select,textarea,a,[role=link]):focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+#title:focus-visible{outline:none}
+button:disabled{cursor:default}
+button:disabled:not(.jumpTarget){opacity:.45}
+button svg{display:block}
+:is(header,.rail) button:not(#home,#crumb button){justify-content:center;padding:0;min-height:32px;min-width:32px;flex:none}
+#crumb{min-width:0;overflow:hidden}
+#crumb span,#crumb button{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#crumb button{display:block;max-width:45%;flex:none}
+#save{white-space:nowrap;max-width:36vw;overflow:hidden;text-overflow:ellipsis}
+#more[aria-expanded=true],#find[aria-expanded=true]{background:var(--hover);color:var(--ink)}
+#star:active svg,.ProseMirror li[data-checked=true]>label input{animation:mark var(--motion-page) var(--ease-enter)}
+#pageActions,.pageMore,.treeRow .treeTool:last-child,.picBar,.resizeEdge{transition:opacity var(--motion-hover) var(--ease-enter)}
+#pageActions:focus-within,.treeRow:focus-within .treeTool:last-child{opacity:1}
+#pageActions button,.treeRow,.jumpRow,.pageJump{border-radius:var(--radius-item)}
+#pageActions button svg,.treeRow i svg,.jumpTarget i svg,.pageJump i svg{width:var(--icon-size);height:var(--icon-size)}
+#options,#pageMenu,#blockMenu,.sheetMenu,.picMenu,.snippetMenu{
+ padding:var(--panel-gutter);border-radius:var(--radius-panel);overscroll-behavior:contain;
+ max-width:calc(100vw - 12px);scrollbar-width:thin
+}
+#pageMenu{max-height:calc(100dvh - 12px);overflow:auto}
+:is(#options,#pageMenu,#blockMenu,.sheetMenu,.picMenu,.snippetMenu)>button{
+ display:flex;align-items:center;width:100%;min-height:var(--row-size);padding:6px 9px;
+ border-radius:var(--radius-item);line-height:1.35;gap:10px;font-size:14px
+}
+:is(#options,#pageMenu,#blockMenu,.sheetMenu,.picMenu)>button>svg{width:var(--icon-size);height:var(--icon-size)}
+#options{transform-origin:top right}
+#tools{max-height:min(42dvh,var(--available-height,100dvh))}
+#slash{max-height:min(380px,44dvh,var(--available-height,100dvh))}
+#handles button,.picBar button,.snippetTools button,#tools>button{justify-content:center;align-items:center}
+#handles button{min-width:24px}
+#batch{max-width:calc(100vw - 12px);overflow-x:auto;animation:settle var(--motion-panel) var(--ease-enter)}
+#batch button{flex-shrink:0}
+#batch span{margin-right:4px}
+:is(.imagePanel,.coverGallery,.jumpPicker,.photoView)[open]{animation:lift var(--motion-page) var(--ease-enter)}
+:is(.imagePanel,.coverGallery,.jumpPicker,.photoView)::backdrop{animation:reveal var(--motion-panel) var(--ease-enter)}
+:is(.jumpPicker,.coverGallery,.imagePanel){border-radius:var(--radius-dialog);overscroll-behavior:contain}
+:is(.jumpPicker,.webForm,.sheetMenu,.picMenu,.imagePanel) input{min-height:var(--row-size);border-radius:var(--radius-item);line-height:1.4}
+:is(.jumpPicker,.webForm,.sheetMenu,.picMenu,.imagePanel) input:focus{outline:2px solid var(--focus);outline-offset:-1px;box-shadow:none}
+.treeToggle svg,.sheetMenu i:before{transition:transform var(--motion-panel) var(--ease-enter)}
+.sheetMenu [aria-checked=true] i:before{margin-left:0;transform:translateX(12px)}
+.sheetMenu i{transition:background-color var(--motion-panel) var(--ease-enter)}
+.coverGallery>div button svg,#banner :is(#land,#bannerImg):not([hidden]),#search:not([hidden]),#query:not([hidden]){
+ animation:reveal var(--motion-page) var(--ease-enter)
+}
+.coverGallery>div button svg{transition:scale var(--motion-panel) var(--ease-enter);transform-origin:center}
+.coverGallery footer button{min-width:66px}
+.webForm{max-height:calc(100dvh - 12px);overflow:auto}
+.webCard>img{animation:reveal var(--motion-page) var(--ease-enter)}
+.webCard>div>img{width:20px;height:20px;object-fit:contain;margin:0}
+#banner.adjust img,.gridCanvas>.gridResize,.sheetBusy .gridGrip,.photo.resizing .resizeEdge{transition-property:opacity}
+@media(hover:hover){
+ .coverGallery>div button:not(:disabled):hover svg{scale:1.025}
+ #coverTools{opacity:0;transition:opacity var(--motion-hover) var(--ease-enter)}
+ #banner:is(:hover,:focus-within,.adjust) #coverTools{opacity:1}
+}
+@media(max-width:850px),(pointer:coarse){
+ :root{--row-size:40px}
+ .treeRow .pageEntry,.treeRow .treeTool,.jumpTarget,.jumpRow .treeToggle{min-height:38px;height:auto}
+ .treeRow .treeTool,.jumpRow .treeToggle{min-width:30px}
+ .picBar button,.snippetTools button,#tools>button{min-width:34px;min-height:34px}
+ .webForm input,.jumpPicker input,.imagePanel input,.picMenu input,.sheetMenu input{font-size:16px}
+ .snippetTools{max-width:calc(100% - 12px)}
+ .snippetTools select{min-width:0;flex:1}
+}
+@media(max-width:520px){
+ #crumb{gap:4px;margin-left:0}
+ #crumb button{display:none}
+ #batch{padding:4px}
+ #batch button{padding:5px 7px}
+ #options{right:6px}
+}
+@keyframes branch-open{from{transform:rotate(0)}to{transform:rotate(90deg)}}
+.treeRow.revealed,.snippetMenu:not([hidden]),#tools .paints:not([hidden]){animation:settle var(--motion-panel) var(--ease-enter)}
+.treeTool.turning svg{animation:branch-open var(--motion-panel) var(--ease-enter)}
+.treeTool.turning:not(.expanded) svg{animation-direction:reverse}
+#pageMenu button:focus-visible,#blockMenu button:focus-visible,.sheetMenu button:focus-visible,.picMenu button:focus-visible{outline-offset:-2px}
+#rows time{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+@media(max-width:520px){
+ #rows>button{grid-template-columns:18px minmax(0,1fr) 24px 35%}
+ .columns{grid-template-columns:minmax(0,1fr) 35%}
+ .filters{max-width:100%;overflow-x:auto;scrollbar-width:none}
+ .filters button{flex:none}
+}

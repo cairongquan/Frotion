@@ -23,7 +23,8 @@ function change(){
  if(page&&!library)page.edited=Date.now()
  dirty=true;seq++;clearTimeout(timer)
  if(conflict)return
- status.textContent='待保存';timer=setTimeout(save,550)
+ if(status.textContent!=='待保存')status.textContent='待保存'
+ timer=setTimeout(save,550)
 }
 async function save(){
  if(!dirty||busy||conflict)return
@@ -46,12 +47,28 @@ function download(name,text){
  const a=el('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 function bind(id,icon,fn){const b=$(id);b.prepend(createElement(icon));b.onclick=fn;b.ariaLabel=b.title||b.textContent}
-function resize(){title.style.height='auto';title.style.height=title.scrollHeight+'px'}
-new ResizeObserver(resize).observe($('article'))
+let titleFrame,animation
+const reduce=matchMedia('(prefers-reduced-motion: reduce)')
+function resize(){
+ cancelAnimationFrame(titleFrame)
+ if(library)return
+ title.style.height='auto';title.style.height=title.scrollHeight+'px'
+}
+
 let library=false,tab='recent',desc=true
 const label=p=>p.title||'无标题'
 const newer=(a,b)=>(Number(b.edited)||0)-(Number(a.edited)||0)
 const live=()=>body.pages.filter(p=>!p.trash)
+// Width changes (rail, fonts, rotation) must also update multiline titles.
+let lastWidth=0
+const titleObserver=new ResizeObserver(([entry])=>{
+ const width=entry.contentRect.width
+ if(width&&width!==lastWidth){
+  lastWidth=width
+  cancelAnimationFrame(titleFrame);titleFrame=requestAnimationFrame(resize)
+ }
+})
+titleObserver.observe(title)
 function recycle(p){
  const batch=uid(),ids=new Set([p.id])
  for(let i=0;i<body.pages.length;i++){
@@ -95,6 +112,7 @@ bind('#trash',Trash2,()=>{$('#query').value='';home('trash')})
 $('#deletePage').onclick=()=>recycle(page)
 function pageButton(p){
  const b=el('button'),s=el('span'),icon=el('i')
+ b.dataset.pageId=p.id
  icon.append(p.icon?glyph(p.icon):createElement(FileText));s.textContent=label(p);b.append(icon,s)
  b.onclick=()=>p.trash?recover(p):openPage(p)
  b.oncontextmenu=e=>{e.preventDefault();context(p,e.clientX,e.clientY)}
@@ -104,11 +122,13 @@ function pageButton(p){
  return b
 }
 function nav(){
- const n=$('nav');n.replaceChildren()
+ const n=$('nav'),scroll=n.scrollTop;n.replaceChildren()
  tree({pages:live(),active:library?null:page,query:search.value.trim().toLowerCase(),button:pageButton,redraw:nav,add:newPage,change})
+ if(!search.value.trim())n.scrollTop=scroll
  $('#home').classList.toggle('active',library)
  if(library){$('#crumb').textContent='';return}
- $('#crumb').replaceChildren(page.icon?glyph(page.icon):createElement(FileText),'  '+label(page))
+ const name=el('span');name.textContent=label(page)
+ $('#crumb').replaceChildren(page.icon?glyph(page.icon):createElement(FileText),name)
  const parent=body.pages.find(p=>p.id===page.parent)
  if(parent){
   const up=el('button');up.textContent=label(parent)+'  /';up.onclick=()=>openPage(parent);$('#crumb').prepend(up)
@@ -195,14 +215,17 @@ function layout(){
 function openPage(p){
  for(let a=body.pages.find(q=>q.id===p.parent);a;a=body.pages.find(q=>q.id===a.parent))expand(a)
  view(false)
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-  $('#scroll').animate([{opacity:0.4,transform:'translateY(3px)'},{opacity:1,transform:'none'}],{duration:150,easing:'ease-out'})
+ animation?.cancel()
+ if(!reduce.matches){
+  const style=getComputedStyle(document.body)
+  animation=$('#scroll').animate([{opacity:.72,translate:'0 5px'},{opacity:1,translate:'0 0'}],
+   {duration:parseFloat(style.getPropertyValue('--motion-page')),easing:style.getPropertyValue('--ease-enter').trim()})
+ }
  detach?.();editor?.destroy();page=p;title.value=p.title;layout();nav()
  document.body.classList.remove('open')
  $('#scroll').scrollTop=0
  editor=new Editor({element:$('#edit'),editorProps:{...mediaProps(()=>editor),attributes:{spellcheck:'false'}},extensions:[...tables,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
- onUpdate:({editor})=>{p.doc=editor.getJSON();change()},
- onTransaction:({editor})=>buttons.forEach(([b,n,a])=>b.classList.toggle('active',!!n&&editor.isActive(n,a)))})
+ onUpdate:({editor})=>{p.doc=editor.getJSON();change()}})
  $('#icons').hidden=true; p.doc=editor.getJSON();resize();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
 }
 const buttons=[]
@@ -241,11 +264,31 @@ bind('#backup',Download,async()=>{
  try{download('folio.json',await exportData(body))}catch(e){alert(e.message)}
 })
 bind('#star',Star,()=>{page.star=!page.star;nav();change()})
-bind('#more',Ellipsis,()=>$('#options').hidden=!$('#options').hidden)
+bind('#more',Ellipsis,()=>{
+ const options=$('#options')
+ options.hidden=!options.hidden
+ if(!options.hidden){options.scrollTop=0;$('#icons').hidden=true}
+})
+for(const [id,panel] of [['more','options'],['find','search'],['symbol','icons']]){
+ const toggle=$('#'+id),target=$('#'+panel)
+ toggle.setAttribute('aria-controls',panel)
+ const sync=()=>toggle.setAttribute('aria-expanded',String(!target.hidden))
+ sync();new MutationObserver(sync).observe(target,{attributes:true,attributeFilter:['hidden']})
+}
 for(const b of document.querySelectorAll('[data-font]'))b.onclick=()=>{page.font=b.dataset.font;layout();change()}
 for(const key of ['wide','tiny','cover'])$('#'+key).onclick=()=>{page[key]=!page[key];layout();change()}
 $('#md').onclick=()=>download('note.txt',page.title+'\n\n'+editor.getText())
-title.oninput=()=>{page.title=title.value;resize();nav();change()}
+title.oninput=()=>{
+ page.title=title.value
+ cancelAnimationFrame(titleFrame);titleFrame=requestAnimationFrame(resize)
+ const name=label(page)
+ $('#crumb span').textContent=name
+ if(search.value.trim())nav()
+ else for(const b of document.querySelectorAll('nav .pageEntry')){
+  if(b.dataset.pageId===page.id)b.querySelector('span').textContent=name
+ }
+ change()
+}
 title.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();editor.commands.focus('start')}}
 bind('#addIcon',Smile,()=>$('#symbol').click())
 bind('#addCover',Landscape,()=>$('#cover').click())
@@ -253,7 +296,13 @@ setupPicker($('#icons'),$('#symbol'),value=>{page.icon=value;nav();change()})
 document.addEventListener('keydown',e=>{
  if(e.isComposing||e.keyCode===229||!body)return
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save()}
- if(e.key==='Escape')$('#options').hidden=true
+ if(e.key==='Escape'){
+  if(e.target.closest('dialog'))return
+  if(!$('#options').hidden){$('#options').hidden=true;$('#more').focus({preventScroll:true})}
+  else if(!$('#icons').hidden)$('#icons').hidden=true
+  else if(!$('#search').hidden&&$('#search').contains(e.target))$('#find').click()
+  else if(e.target.closest('aside'))document.body.classList.remove('open')
+ }
 })
 document.addEventListener('click',e=>{
  if(!e.target.closest('#more'))$('#options').hidden=true
@@ -268,7 +317,7 @@ async function load(){
   normalize(body.pages)
   $('main').hidden=false;openPage(live()[0]||body.pages[0])
   if(!x.body)change()
-  home()
+  home();$('aside').inert=false
  }catch(e){console.error(e);$('#error').hidden=false}
 }
 load()

@@ -69,3 +69,5 @@ node features.mjs
 Remove-Item Env:BOOKMARK_TEST
 ```
 使用精简 ARM64 镜像时请用更新后的 runtime.sh 重新生成包含 CA 根证书的 runtime.tar。
+
+界面开发与动效验收见 [style.agent](style.agent)，构建后运行 node ui.mjs 检查跨尺寸交互。
