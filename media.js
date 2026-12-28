@@ -267,7 +267,60 @@ export function coverControls(current,refresh){
    }catch(e){alert(e.message)}
   })
  }
- $('#replaceCover').onclick=()=>$('#uploadCover').click()
+ const template=$('#land').cloneNode(true)
+ const presets=[
+  ['晨雾',null],
+  ['落日余晖','f5a181 ffe1ae f8cc91 d69576 a35956 6e4656 402f46',520,120],
+  ['蓝调时刻','34497b afbbdf ffc9b0 8187b1 515d88 34436c 172846',980,77],
+  ['松林初雪','bbd3e3 f6f9fa d3e4ed c1d1d8 94afb9 627f91 374e5d',640,106],
+  ['山间暮色','553f73 e9a2ab fedc9e b77991 795978 493d62 252744',785,62],
+  ['春山','9ecab7 f6edcb f7dfa8 b3c796 809c77 517962 254f47',465,88]
+ ]
+ function artwork(index,thumb=false){
+  const svg=template.cloneNode(true)
+  const [,palette,x,y]=presets[index]
+  if(thumb){
+   svg.removeAttribute('id')
+   svg.querySelector('linearGradient').id='coverSky'+index
+   svg.querySelector('path').setAttribute('fill','url(#coverSky'+index+')')
+   svg.querySelector('filter')?.remove();svg.querySelector('[filter]')?.remove()
+  }
+  if(palette){
+   const colors=palette.split(' ')
+   svg.querySelectorAll('stop').forEach((s,i)=>s.setAttribute('stop-color','#'+colors[i]))
+   const sun=svg.querySelector('circle')
+   sun.setAttribute('cx',x);sun.setAttribute('cy',y);sun.setAttribute('r',index%2?50:30)
+   svg.querySelectorAll('path[fill^="#"]').forEach((p,i)=>{
+    p.setAttribute('fill','#'+colors[3+i])
+    const flip=index%2===1
+    p.setAttribute('transform','translate('+(flip?1400:0)+' '+(i-2)*index*2+') scale('+(flip?-1:1)+' 1.08)')
+   })
+   svg.querySelector('path[stroke]').setAttribute('transform','translate('+(index%2?215:-155)+' 0)')
+  }
+  return svg
+ }
+ $('#gallery').onclick=$('#replaceCover').onclick=()=>{
+  const p=current(),dialog=document.createElement('dialog'),grid=document.createElement('div')
+  dialog.className='coverGallery'
+  const upload=document.createElement('button')
+  upload.textContent='上传自定义封面'
+  upload.onclick=()=>{dialog.close();$('#uploadCover').click()}
+  dialog.append('封面图库',grid,upload)
+  presets.forEach(([name],index)=>{
+   const b=document.createElement('button')
+   b.append(artwork(index,true),name)
+   b.setAttribute('aria-pressed',String(p.cover&&!valid(p.banner)&&(p.preset??0)===index))
+   b.onclick=()=>{
+    dialog.close()
+    if(p!==current())return
+    delete p.banner;p.preset=index;p.cover=true;refresh()
+   }
+   grid.append(b)
+  })
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+  dialog.onclose=()=>dialog.remove()
+  document.body.append(dialog);dialog.showModal()
+ }
  $('#moveCover').onclick=()=>{frame.classList.toggle('adjust');$('#moveCover').textContent=frame.classList.contains('adjust')?'完成':'调整位置'}
  function position(){
   const p=current()
@@ -290,6 +343,10 @@ export function coverControls(current,refresh){
   const p=current()
   frame.hidden=!p.cover;frame.classList.remove('adjust');$('#moveCover').textContent='调整位置'
   const custom=valid(p.banner)
+  const index=Number.isInteger(p.preset)&&presets[p.preset]?p.preset:0
+  if(!custom&&$('#land').dataset.preset!==String(index)){
+   const svg=artwork(index);svg.dataset.preset=index;$('#land').replaceWith(svg)
+  }
   img.hidden=!custom;$('#moveCover').hidden=!custom;$('#land').style.display=custom?'none':'block'
   if(custom){img.src=url(p.banner);position()}else img.removeAttribute('src')
  }

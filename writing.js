@@ -29,8 +29,8 @@ function place(panel,rect,above=false){
  panel.style.top=Math.max(low,Math.min(high-h,flip?rect.top-h-7:rect.bottom+7))+'px'
  panel.style.left=Math.max(6,Math.min(innerWidth-w-6,rect.left-(above?w/3:0)))+'px'
 }
-const hints=['text paragraph','h1 heading','h2 heading','h3 heading','todo task','bullet list','number list','quote','code','divider','callout','toggle','image picture photo','table grid']
-export function attach(ed,buttons,pages){
+const hints=['text paragraph','h1 heading','h2 heading','h3 heading','todo task','bullet list','number list','quote','code','divider','callout','toggle','image picture photo','table grid','page link 页面引用 跳转']
+export function attach(ed,buttons,pages,linkPage){
  const root=ed.view.dom,tools=$('#tools'),menu=$('#slash'),handles=$('#handles'),guide=$('#guide')
  const abort=new AbortController(),on=(target,type,fn,capture=false)=>target.addEventListener(type,fn,{capture,signal:abort.signal})
  let slash=null,active=0,items=[],dismissed='',frame,drag,block
@@ -39,6 +39,7 @@ export function attach(ed,buttons,pages){
  ['折叠列表',createElement(ChevronRight),()=>ed.chain().focus().setDetails().run()])
  blocks.push(['图片',createElement(Photo),()=>imagePanel(ed)])
  blocks.push(['表格',createElement(Table2),()=>insertTable(ed)])
+ blocks.push(['链接到页面',createElement(FileText),linkPage])
  const palette=button(Palette,'文字与背景色'),colors=document.createElement('div')
  colors.className='paints';colors.hidden=true
  tools.append(palette,colors)
@@ -73,7 +74,7 @@ export function attach(ed,buttons,pages){
  function commands(from,to,filter){
   const ref=filter.startsWith('@')
   const inline=filter.startsWith(':')
-  items=inline?findEmoji(filter.slice(1)).map(([face,label])=>[label,document.createTextNode(face),()=>ed.chain().focus().insertContent(face).run()]):blocks.filter(([name],i)=>(name+' '+hints[i]).includes(filter.toLowerCase()))
+  items=inline?findEmoji(filter.slice(1)).map(([face,label])=>[label,document.createTextNode(face),()=>ed.chain().focus().insertContent(face).run()]):blocks.filter(([name],i)=>(name!=='提示框'||filter.toLowerCase()==='callout')&&(name+' '+hints[i]).includes(filter.toLowerCase()))
   if(ref)items=pages().filter(p=>(p.title||'无标题').toLowerCase().includes(filter.slice(1).toLowerCase())).slice(0,18)
    .map(p=>[p.title||'无标题',createElement(FileText),()=>ed.chain().focus().insertContent({type:'pageLink',attrs:{target:p.id}}).run()])
   if(!items.length){menu.hidden=true;slash=null;return}
@@ -188,7 +189,7 @@ export function attach(ed,buttons,pages){
     panel.replaceChildren()
     const back=button(ChevronRight,'返回');back.firstChild.style.transform='rotate(180deg)'
     back.append('返回');back.onclick=openBlock;panel.append(back)
-   for(const j of [0,1,2,3,4,5,6,7,8,10,11]){
+   for(const j of [0,1,2,3,4,5,6,7,8,11]){
     const [label,icon,apply]=blocks[j]
     action(icon,label,()=>{
      ed.chain().focus().setTextSelection(start+1).setParagraph().run()
