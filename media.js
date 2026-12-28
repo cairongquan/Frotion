@@ -1,3 +1,4 @@
+import {scenes,illustrate} from './scenes.js'
 import {Copy,CopyPlus,Download,RefreshCw,Expand,Maximize2,Captions,Ellipsis} from 'lucide'
 import {Node} from '@tiptap/core'
 import {createElement,AlignLeft,AlignCenter,AlignRight,Trash2} from 'lucide'
@@ -11,12 +12,12 @@ async function send(blob){
  if(!r.ok)throw Error('图片保存失败，请检查大小及连接')
  return (await r.json()).id
 }
-async function upload(file){
+export async function upload(file,limit=2200){
  if(!file||!/^image\/(jpeg|png|webp|gif)$/i.test(file.type)||file.size>20000000)throw Error('请选择 20 MB 以内的 PNG、JPEG、WebP 或 GIF 图片')
  const img=new Image(),src=URL.createObjectURL(file)
  try{
   img.src=src;await img.decode()
-  const canvas=make('canvas'),ratio=Math.min(1,2200/Math.max(img.width,img.height))
+  const canvas=make('canvas'),ratio=Math.min(1,limit/Math.max(img.width,img.height))
   canvas.width=Math.max(1,Math.round(img.width*ratio));canvas.height=Math.max(1,Math.round(img.height*ratio))
   canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height)
   const blob=await new Promise(r=>canvas.toBlob(r,'image/webp',.9))
@@ -27,6 +28,8 @@ async function upload(file){
 function mediaIds(pages){
  const ids=new Set()
  function walk(node){
+  if(node.type==='bookmark'&&valid(node.attrs?.badge))ids.add(node.attrs.badge)
+  if(node.type==='bookmark'&&valid(node.attrs?.image))ids.add(node.attrs.image)
   if(node.type==='picture'){
    if(!valid(node.attrs?.id))throw Error('无效图片')
    ids.add(node.attrs.id)
@@ -276,7 +279,9 @@ export function coverControls(current,refresh){
   ['山间暮色','553f73 e9a2ab fedc9e b77991 795978 493d62 252744',785,62],
   ['春山','9ecab7 f6edcb f7dfa8 b3c796 809c77 517962 254f47',465,88]
  ]
+ presets.push(...scenes)
  function artwork(index,thumb=false){
+  if(index>=6)return illustrate(index-6,thumb)
   const svg=template.cloneNode(true)
   const [,palette,x,y]=presets[index]
   if(thumb){
@@ -306,7 +311,16 @@ export function coverControls(current,refresh){
   upload.textContent='上传自定义封面'
   upload.onclick=()=>{dialog.close();$('#uploadCover').click()}
   dialog.append('封面图库',grid,upload)
-  presets.forEach(([name],index)=>{
+  const pager=document.createElement('footer'),prev=make('button'),next=make('button'),status=make('span')
+  prev.textContent='上一页';next.textContent='下一页'
+  dialog.insertBefore(pager,upload);pager.append(prev,status,next)
+  let page=presets[p.preset]?Math.floor(p.preset/6):0
+  function render(){
+   grid.replaceChildren()
+   prev.disabled=page===0;next.disabled=(page+1)*6>=presets.length
+   status.textContent=(page+1)+' / '+Math.ceil(presets.length)+' · '+presets.length+' 款'
+   presets.forEach(([name],index)=>{
+   if(Math.floor(index/6)!==page)return
    const b=document.createElement('button')
    b.append(artwork(index,true),name)
    b.setAttribute('aria-pressed',String(p.cover&&!valid(p.banner)&&(p.preset??0)===index))
@@ -316,7 +330,9 @@ export function coverControls(current,refresh){
     delete p.banner;p.preset=index;p.cover=true;refresh()
    }
    grid.append(b)
-  })
+   })
+  }
+  prev.onclick=()=>{page--;render()};next.onclick=()=>{page++;render()};render()
   dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
   dialog.onclose=()=>dialog.remove()
   document.body.append(dialog);dialog.showModal()

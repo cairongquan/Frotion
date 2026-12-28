@@ -2,6 +2,8 @@
 !package.json
 !package-lock.json
 !app.js
+!scenes.js
+!bookmark.js
 !grid.js
 !snippet.js
 !pages.js

@@ -1,3 +1,4 @@
+import {BookmarkBlock,insertBookmark} from './bookmark.js'
 import {tables,insertTable} from './grid.js'
 import {Code as Snippet} from './snippet.js'
 import {tree,expand,normalize,uid,pageLink,pageJump,choosePage} from './pages.js'
@@ -199,7 +200,7 @@ function openPage(p){
  detach?.();editor?.destroy();page=p;title.value=p.title;layout();nav()
  document.body.classList.remove('open')
  $('#scroll').scrollTop=0
- editor=new Editor({element:$('#edit'),editorProps:{...mediaProps(()=>editor),attributes:{spellcheck:'false'}},extensions:[...tables,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
+ editor=new Editor({element:$('#edit'),editorProps:{...mediaProps(()=>editor),attributes:{spellcheck:'false'}},extensions:[...tables,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
  onUpdate:({editor})=>{p.doc=editor.getJSON();change()},
  onTransaction:({editor})=>buttons.forEach(([b,n,a])=>b.classList.toggle('active',!!n&&editor.isActive(n,a)))})
  $('#icons').hidden=true; p.doc=editor.getJSON();resize();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
@@ -232,6 +233,7 @@ function newPage(parent=null){
 bind('#new',SquarePen,()=>newPage())
 $('#child').onclick=()=>newPage(page)
 $('#promote').onclick=()=>{page.parent=null;nav();change()}
+$('#insertBookmark').onclick=()=>insertBookmark(editor)
 $('#insertPage').onclick=()=>choosePage(editor,live,page)
 $('#insertTable').onclick=()=>insertTable(editor)
 $('#insertImage').onclick=()=>imagePanel(editor)

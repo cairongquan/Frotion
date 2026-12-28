@@ -142,28 +142,55 @@ export function choosePage(editor,pages,current){
  const dialog=document.createElement('dialog'),input=document.createElement('input'),list=document.createElement('div')
  dialog.className='jumpPicker';input.placeholder='搜索要链接的页面…';input.type='search'
  dialog.append(input,list);document.body.append(dialog)
- const choices=pages().filter(p=>p!==current)
- const render=()=>{
+ const all=pages(),children=new Map(),collapsed=new Set()
+ for(const page of all){
+  if(!children.has(page.parent))children.set(page.parent,[])
+  children.get(page.parent).push(page)
+ }
+ list.setAttribute('role','tree')
+ function render(){
+  const query=input.value.trim().toLowerCase(),matches=new Set(),visible=new Set()
+  const byId=new Map(all.map(p=>[p.id,p]))
+  for(const page of all){
+   if(page===current||!(page.title||'无标题').toLowerCase().includes(query))continue
+   matches.add(page)
+   for(let a=page;a&&!visible.has(a);a=byId.get(a.parent))visible.add(a)
+  }
   list.replaceChildren()
-  for(const p of choices){
-   if(!(p.title||'无标题').toLowerCase().includes(input.value.trim().toLowerCase()))continue
-   const b=document.createElement('button')
-   b.append(...pageLabel(p))
-   const parent=choices.find(q=>q.id===p.parent)
-   if(parent){const hint=document.createElement('small');hint.textContent=parent.title||'无标题';b.append(hint)}
+  function visit(p,depth){
+   if(!visible.has(p))return
+   const row=document.createElement('div'),toggle=document.createElement('button'),b=document.createElement('button')
+   row.className='jumpRow';row.style.paddingLeft=depth*20+'px'
+   row.setAttribute('role','treeitem');row.setAttribute('aria-level',depth+1)
+   const kids=(children.get(p.id)||[]).filter(c=>visible.has(c)),open=!collapsed.has(p)
+   toggle.className='treeToggle';toggle.append(createElement(ChevronRight))
+   if(kids.length){
+    row.setAttribute('aria-expanded',String(open))
+    toggle.ariaLabel=open?'折叠':'展开'
+    toggle.onclick=()=>{if(open)collapsed.add(p);else collapsed.delete(p);render()}
+   }else toggle.style.visibility='hidden'
+   b.className='jumpTarget';b.disabled=!matches.has(p);b.append(...pageLabel(p))
+   if(p===current)b.append('（当前）')
    b.onclick=()=>{
     dialog.close()
     if(!editor.isDestroyed)editor.chain().focus().insertContent([{type:'pageJump',attrs:{target:p.id}},{type:'paragraph'}]).run()
    }
-   list.append(b)
+   row.append(toggle,b);list.append(row)
+   if(open)for(const child of kids)visit(child,depth+1)
   }
-  if(!list.childElementCount)list.textContent=choices.length?'没有匹配的页面':'请先新建另一个页面'
+  for(const p of all)if(!byId.has(p.parent))visit(p,0)
+  if(!list.childElementCount)list.textContent=all.length>1?'没有匹配的页面':'请先新建另一个页面'
  }
- input.oninput=render
- input.onkeydown=e=>{
+ input.oninput=()=>{collapsed.clear();render()}
+ dialog.onkeydown=e=>{
   if(e.isComposing)return
-  if(e.key==='Enter'){e.preventDefault();list.querySelector('button')?.click()}
-  if(e.key==='ArrowDown'){e.preventDefault();list.querySelector('button')?.focus()}
+  const items=[...list.querySelectorAll('.jumpTarget:enabled')]
+  if(e.key==='Enter'&&e.target===input){e.preventDefault();items[0]?.click()}
+  if(['ArrowDown','ArrowUp'].includes(e.key)){
+   e.preventDefault()
+   const next=items.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)
+   ;(items[next]||input).focus()
+  }
  }
  dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
  dialog.onclose=()=>dialog.remove()

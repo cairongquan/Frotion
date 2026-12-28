@@ -19,7 +19,51 @@ try{
  const drag=async(a,b)=>{await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(b.x,b.y,{steps:10});await p.mouse.up()}
  const pos=async sel=>(await p.locator(sel).first().boundingBox())
  await p.waitForTimeout(650);await p.goto(url);await wait('#rows button')
- if(process.env.FOCUS_TEST){
+ if(process.env.BOOKMARK_TEST){
+  await click('#create');await p.fill('#title','项目')
+  for(const name of ['设计','图标']){
+   await click('#more');await click('#child');await p.fill('#title',name)
+  }
+  await click('#new');await p.fill('#title','收藏夹');await key('Enter')
+  await click('#more');await click('#insertPage');await wait('.jumpPicker')
+  await wait('.jumpRow[aria-level="3"]')
+  await click('.jumpRow[aria-level="1"] .treeToggle:visible')
+  assert.equal(await p.locator('.jumpRow[aria-level="3"]').count(),0)
+  await p.fill('.jumpPicker input','图标');await wait('.jumpRow[aria-level="3"]');await shot('tree')
+  await key('Enter');await wait('.pageJump:has-text("图标")')
+  await click('#more');await click('#gallery')
+  for(let i=1;i<=9;i++){
+   await click('.coverGallery footer button:last-child')
+   assert.equal(await p.locator('.coverGallery div button').count(),i===9?2:6)
+   if(i===4)await shot('gallery')
+  }
+  await click('.coverGallery div button:last-child');await wait('#land[data-preset="55"]')
+  await click('#more');await click('#insertBookmark');await wait('.webEmpty')
+  await click('.webEmpty');await wait('.webForm');await key('Escape')
+  await click('.webEmpty');await click('#title');assert.equal(await p.locator('.webForm').count(),0)
+  await click('.webEmpty');await p.fill('.webForm input','javascript:void(0)');await key('Enter');await wait('.webForm')
+  await p.fill('.webForm input','http://127.0.0.1:8787/notes?a=1#b');await key('Enter')
+  await wait('.webCard');await saved()
+  await p.click('.ProseMirror > p:last-child');await p.keyboard.insertText('/bookmark');await key('Enter')
+  await wait('.webEmpty');await click('.webEmpty');await shot('popup')
+  const photo=await p.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=340;c.height=220
+   const ctx=c.getContext('2d')
+   ctx.fillStyle='#243459';ctx.fillRect(0,0,340,220);ctx.fillStyle='#ffe9bf';ctx.beginPath();ctx.arc(205,82,45,0,Math.PI*2);ctx.fill()
+   ctx.fillStyle='#527599';ctx.beginPath();ctx.moveTo(0,30);ctx.lineTo(340,185);ctx.lineTo(340,220);ctx.lineTo(0,220);ctx.fill()
+   return c.toDataURL()
+  })
+  await p.route('**/preview',r=>r.fulfill({json:{photo,title:'设计参考',description:'收藏常用的网页与灵感。'}}))
+  await p.fill('.webForm input','https://example.org/');await key('Enter')
+  await wait('.webCard:has-text("设计参考")');await saved()
+  await p.reload();await click('#rows button:has-text("收藏夹")');await wait('.webCard:has-text("设计参考")')
+  await wait('#land[data-preset="55"]');await wait('.webCard>img');await shot('bookmarks')
+  assert.equal(await p.locator('.webCard').first().getAttribute('href'),'http://127.0.0.1:8787/notes?a=1#b')
+  await p.context().route('http://127.0.0.1:8787/**',r=>r.fulfill({body:'ok'}))
+  const win=p.waitForEvent('popup');await p.locator('.webCard').first().click()
+  const tab=await win;assert.equal(tab.url(),'http://127.0.0.1:8787/notes?a=1#b');await tab.close()
+  console.log('PASS tree, 56 covers, bookmark form, fallback, preview, reload, link')
+ }else if(process.env.FOCUS_TEST){
   await click('#create');await p.fill('#title','阅读目录');await key('Enter');await wait('.ProseMirror:focus')
   await p.keyboard.insertText('/');await wait('#slash button')
   assert.equal(await p.locator('#slash button:has-text("提示框")').count(),0)

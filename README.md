@@ -55,3 +55,17 @@ npm ci、npm run build、node test.mjs。测试创建临时目录，启动临时
 - 通过「… → 封面图库」或「更换封面」选择六款离线山景或上传图片。
 - 常用命令不再显示提示框。旧提示框依然可编辑，完整输入 `/callout` 可创建。
 - Windows PowerShell 专项回归：构建后运行 `$env:FOCUS_TEST='1'; node features.mjs; Remove-Item Env:FOCUS_TEST`。使用临时数据库，不访问个人笔记。
+
+## 页面树、分页图库与 Web 书签
+
+页面引用选择器支持逐级折叠，搜索保留命中页面的祖先。封面图库含原有 6 款与新绘的 10 组 × 5 种配色，每页最多 6 张。
+
+输入 /bookmark 或 /书签 后点击「添加 Web 书签」。Esc 或点击外部保留占位块。创建时先保存链接，再由服务端尝试读取公开 HTTP(S) 站点元数据及预览图，图片存入工作区媒体库。内网、非标准端口、超时或读取受限时仍可通过域名卡片跳转。不执行目标网站脚本。公开站点可看到部署端发出的请求，不要粘贴带访问凭据的地址。
+
+运行 npm run build 后，在 PowerShell 执行：
+```powershell
+$env:BOOKMARK_TEST='1'
+node features.mjs
+Remove-Item Env:BOOKMARK_TEST
+```
+使用精简 ARM64 镜像时请用更新后的 runtime.sh 重新生成包含 CA 根证书的 runtime.tar。

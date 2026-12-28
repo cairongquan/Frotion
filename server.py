@@ -16,6 +16,93 @@ with closing(sqlite3.connect(db)) as c:
 script = (root / 'public' / 'app.js').read_bytes()
 compressed = gzip.compress(script, compresslevel=4)
 
+import base64, http.client, ipaddress, socket, ssl, threading, time
+from html.parser import HTMLParser
+from urllib.parse import urlsplit, urljoin, quote
+
+slots = threading.BoundedSemaphore(4)
+
+def fetch_public(address, deadline, limit):
+    for _ in range(4):
+        u = urlsplit(address)
+        tls = u.scheme == 'https'
+        port = 443 if tls else 80
+        if u.scheme not in ('http','https') or not u.hostname or u.username is not None or u.port not in (None,port):
+            raise ValueError()
+        host = u.hostname.encode('idna').decode()
+        if not re.fullmatch('[a-zA-Z0-9.-]+',host):
+            raise ValueError()
+        # Connect to the checked IPv4 address, not a second DNS resolution.
+        records = socket.getaddrinfo(host,port,socket.AF_INET,socket.SOCK_STREAM)
+        ips = [ipaddress.ip_address(r[4][0]) for r in records]
+        if not ips or any(not ip.is_global or ip.is_multicast or ip.is_reserved for ip in ips):
+            raise ValueError()
+        remaining = deadline-time.monotonic()
+        if remaining <= 0: raise TimeoutError()
+        conn = http.client.HTTPConnection(host,port,timeout=min(3,remaining))
+        with closing(conn):
+            conn.sock = socket.create_connection((str(ips[0]),port),timeout=min(3,remaining))
+            if tls:
+                conn.sock = ssl.create_default_context().wrap_socket(conn.sock,server_hostname=host)
+            path = quote(u.path or '/',safe='/%:@!$&()*+,;=-._~')
+            if u.query: path += '?'+quote(u.query,safe='/%:@!$&()*+,;=-._~?')
+            conn.request('GET',path,headers={'User-Agent':'Frotion/1.0 (bookmark preview)','Connection':'close'})
+            with conn.getresponse() as res:
+                if res.status in (301,302,303,307,308) and res.getheader('Location'):
+                    address = urljoin(address,res.getheader('Location'))
+                    continue
+                if res.status!=200 or res.getheader('Content-Encoding','identity')!='identity': raise ValueError()
+                data = bytearray()
+                while len(data)<limit:
+                    if time.monotonic()>deadline: raise TimeoutError()
+                    chunk = res.read1(min(32768,limit-len(data)))
+                    if not chunk: break
+                    data.extend(chunk)
+                return address,res.headers,bytes(data)
+    raise ValueError()
+
+class Metadata(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tags,self.title,self.in_title = {},'',False
+    def handle_starttag(self,tag,attrs):
+        d=dict(attrs)
+        if tag=='title': self.in_title=True
+        if tag=='link' and 'icon' in (d.get('rel') or '').lower().split() and d.get('href'):
+            self.tags.setdefault('favicon',d['href'])
+        if tag=='meta' and d.get('content'):
+            self.tags[(d.get('property') or d.get('name') or '').lower()] = d['content'].strip()
+    def handle_data(self,text):
+        if self.in_title: self.title+=text
+    def handle_endtag(self,tag):
+        if tag=='title': self.in_title=False
+
+def preview(address):
+    deadline=time.monotonic()+8
+    final,headers,body=fetch_public(address,deadline,384000)
+    if headers.get_content_type() not in ('text/html','application/xhtml+xml'): return {}
+    parser=Metadata()
+    parser.feed(body.decode(headers.get_content_charset() or 'utf-8','replace'))
+    tags=parser.tags
+    out={'title':(tags.get('og:title') or tags.get('twitter:title') or parser.title).strip()[:200],
+         'description':(tags.get('og:description') or tags.get('description') or '')[:420]}
+    image=tags.get('og:image') or tags.get('twitter:image')
+    if image:
+        try:
+            _,h,raw=fetch_public(urljoin(final,image),deadline,1500001)
+            mime=h.get_content_type()
+            if len(raw)<=1500000 and mime in ('image/jpeg','image/webp','image/png'):
+                out['photo']='data:'+mime+';base64,'+base64.b64encode(raw).decode()
+        except (OSError,ValueError,http.client.HTTPException): pass
+    if tags.get('favicon') and time.monotonic()<deadline-1:
+        try:
+            _,h,raw=fetch_public(urljoin(final,tags['favicon']),deadline,96001)
+            mime=h.get_content_type()
+            if len(raw)<=96000 and mime in ('image/png','image/jpeg','image/webp','image/x-icon','image/vnd.microsoft.icon'):
+                out['icon']='data:'+mime+';base64,'+base64.b64encode(raw).decode()
+        except (OSError,ValueError,http.client.HTTPException): pass
+    return out
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, status, value, mime='application/json'):
         raw = value if isinstance(value,bytes) else json.dumps(value,ensure_ascii=False).encode()
@@ -31,6 +118,18 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def do_POST(self):
+        if self.path=='/preview':
+            if self.headers.get('X-Folio-Format')!='2': return self.send(400,{})
+            if not slots.acquire(False): return self.send(429,{})
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 0<size<=8192: return self.send(400,{})
+                result=preview(self.rfile.read(size).decode())
+            except (OSError,ValueError,LookupError,http.client.HTTPException):
+                result={}
+            finally:
+                slots.release()
+            return self.send(200,result)
         if self.path!='/media': return self.send(404,None)
         if self.headers.get('X-Folio-Format')!='2': return self.send(400,None)
         try:
