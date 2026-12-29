@@ -577,9 +577,10 @@ footer #help{width:32px;min-width:32px;min-height:32px;justify-content:center;pa
 .attachRef:hover{background:var(--selection);text-decoration:none}
 .attachRef.missing{color:var(--soft);cursor:default;font-weight:400}
 .attachRef.missing:hover{background:none}
-#attachments{position:static;margin:48px 0 0;padding:18px 0 0;border:0;border-top:1px solid var(--line);box-shadow:none;background:none;border-radius:0;display:flex;flex-direction:column;gap:8px}
-#attachments h3{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;margin:0 0 2px;color:var(--muted);letter-spacing:.01em}
-#attachments h3 svg{width:16px;height:16px;color:var(--soft)}
+body #attachments{position:static;margin:40px 0 0;padding:0;border:0;box-shadow:none;background:none;border-radius:0;display:flex;flex-direction:column;gap:6px;animation:none}
+#attachments[hidden]{display:none}
+#attachments h3{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:0 0 2px;padding:0;color:var(--soft);letter-spacing:.02em;line-height:1.4}
+#attachments h3 svg{width:14px;height:14px;color:var(--soft);flex:none}
 .attachRow{display:flex;align-items:stretch;position:relative;border:1px solid var(--line);border-radius:var(--radius-panel);background:var(--paper);overflow:hidden;transition:background-color var(--motion-hover) var(--ease-enter),border-color var(--motion-hover) var(--ease-enter)}
 .attachRow:hover{background:var(--hover)}
 .attachRow.flash{animation:attachFlash 1.4s ease}
