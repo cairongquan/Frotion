@@ -925,7 +925,7 @@ body #marquee,body.dark #marquee{background:#3989d51c;border:0;border-radius:2px
 .recWave{display:block;width:100%;height:56px;margin:8px 0}
 .recSeek{cursor:pointer}
 .recActions{display:flex;gap:8px;flex-wrap:wrap}
-.recActions button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--pop);color:var(--ink);width:auto}
+.recActions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:96px;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--pop);color:var(--ink);width:auto}
 .recActions .recStop{background:#e5484d;border-color:#e5484d;color:#fff}
 .recPlayer{display:flex;align-items:center;gap:10px}
 .recPlayer .recWave{flex:1;min-width:0;margin:0}

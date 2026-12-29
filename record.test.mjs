@@ -12,6 +12,16 @@ import {exportMarkdown} from './markdown.js'
 const fake={duration:1,sampleRate:48000,numberOfChannels:1,getChannelData:()=>Float32Array.from({length:48000},(_,i)=>Math.sin(i/20)*.5)}
 const {blob,peaks}=encodeWav16k(fake)
 assert.equal(blob.type,'audio/wav');assert.equal(blob.size,44+32000);assert.ok(peaks.length>60)
+// loudness normalize: quiet take (peak -26dB) boosted to -3dB peak
+const quiet={duration:1,sampleRate:48000,numberOfChannels:1,getChannelData:()=>Float32Array.from({length:48000},(_,i)=>Math.sin(i/20)*.05)}
+const q=encodeWav16k(quiet)
+assert.ok(q.gainDb>20&&q.gainDb<=24,'gain '+q.gainDb)
+assert.ok(Math.max(...q.peaks)>.65&&Math.max(...q.peaks)<=.72,'peak '+Math.max(...q.peaks))
+// already-loud take untouched; near-silence not amplified into noise
+const loud={duration:1,sampleRate:48000,numberOfChannels:1,getChannelData:()=>Float32Array.from({length:48000},(_,i)=>Math.sin(i/20)*.9)}
+assert.equal(encodeWav16k(loud).gainDb,0)
+const silent={duration:1,sampleRate:48000,numberOfChannels:1,getChannelData:()=>new Float32Array(48000)}
+assert.equal(encodeWav16k(silent).gainDb,0)
 assert.equal(parseSegments('[{"start":0,"end":1,"text":"你好"}]')[0].text,'你好')
 assert.deepEqual(parseSegments('bad'),[])
 const md=exportMarkdown({title:'t',doc:{type:'doc',content:[
@@ -77,13 +87,24 @@ try{
  await p.screenshot({path:process.env.RECORD_SHOT_LOADING||join(dir,'record-loading.png')})
  await p.unroute('**/transcribe**')
  // fake mic recording with live waveform
+ let transcribeCalls=0
+ await p.route('**/transcribe**',async route=>{if(route.request().method()==='POST')transcribeCalls++;return route.fulfill({status:503,contentType:'application/json',body:'{}'})})
  await p.locator('.recStart').click()
  await p.waitForSelector('.recDot')
+ const btnSizes=await p.evaluate(()=>[...document.querySelectorAll('.recActions button')].map(b=>[b.textContent.trim(),b.offsetWidth,b.offsetHeight]))
+ assert.equal(btnSizes[0][1],btnSizes[1][1],'pause/stop width '+JSON.stringify(btnSizes))
+ assert.equal(btnSizes[0][2],btnSizes[1][2],'pause/stop height')
+ assert.equal(btnSizes[1][0],'停止')
  await p.waitForTimeout(900)
  assert.match(await p.locator('.recHead').innerText(),/正在录音/)
  await p.screenshot({path:process.env.RECORD_SHOT_REC||join(dir,'record-recording.png')})
  await p.locator('.recStop').click()
  await p.waitForFunction(()=>document.querySelectorAll('.recordBlock .recPlayer').length>=2,{timeout:15000})
+ // no auto-transcribe: 生成文字 button shown, zero transcribe calls
+ await p.waitForSelector('.recTranscribe')
+ assert.match(await p.locator('.recTranscribe').innerText(),/生成文字/)
+ assert.equal(transcribeCalls,0)
+ await p.screenshot({path:process.env.RECORD_SHOT_READY||join(dir,'record-ready.png')})
  assert.deepEqual(errors,[])
  console.log('record.test.mjs: all assertions passed')
 }finally{

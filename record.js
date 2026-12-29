@@ -22,6 +22,13 @@ export function encodeWav16k(buffer){
   for(const ch of chans)v+=(ch[i0]+((ch[i0+1]||ch[i0])-ch[i0])*frac)/chans.length
   pcm[i]=v
  }
+ // Loudness normalize before upload: peak to -3dB, gain capped at +24dB so
+ // near-silent takes don't turn room noise into the signal. Already-loud
+ // recordings are left untouched (no attenuation, no clipping).
+ let peak=0;for(let i=0;i<len;i++)peak=Math.max(peak,Math.abs(pcm[i]))
+ const target=Math.pow(10,-3/20)
+ const gain=peak>0.001&&peak<target?Math.min(target/peak,Math.pow(10,24/20)):1
+ if(gain>1)for(let i=0;i<len;i++)pcm[i]*=gain
  const out=new DataView(new ArrayBuffer(44+len*2)),str=(o,s)=>{for(let i=0;i<s.length;i++)out.setUint8(o+i,s.charCodeAt(i))}
  str(0,'RIFF');out.setUint32(4,36+len*2,true);str(8,'WAVEfmt ');out.setUint32(16,16,true)
  out.setUint16(20,1,true);out.setUint16(22,1,true);out.setUint32(24,rate,true);out.setUint32(28,rate*2,true)
@@ -29,7 +36,7 @@ export function encodeWav16k(buffer){
  for(let i=0;i<len;i++)out.setInt16(44+i*2,Math.max(-1,Math.min(1,pcm[i]))*32767,true)
  const peaks=[];const bucket=Math.max(1,Math.floor(len/72))
  for(let i=0;i<len;i+=bucket){let m=0;for(let j=i;j<Math.min(len,i+bucket);j++)m=Math.max(m,Math.abs(pcm[j]));peaks.push(Math.round(m*100)/100)}
- return {blob:new Blob([out.buffer],{type:'audio/wav'}),peaks,duration:buffer.duration}
+ return {blob:new Blob([out.buffer],{type:'audio/wav'}),peaks,duration:buffer.duration,gainDb:Math.round(20*Math.log10(gain)*10)/10}
 }
 
 export const RecordBlock=Node.create({
@@ -118,8 +125,7 @@ export const RecordBlock=Node.create({
      replaceAttachment(temp,{id:meta.id,name:meta.name,size:meta.size,mime:meta.mime,kind:'record'})
      progress=null;state='idle'
      if(!dead)patchNode(editor,getPos,current,{aid:meta.id,name:meta.name,size:meta.size,duration:Math.round((duration||dur)*10)/10,peaks:JSON.stringify(pk),segments:'[]',status:''})
-     // Auto-transcribe on the server right after upload.
-     setTimeout(()=>{if(!dead)transcribe()},50)
+     // No auto-transcribe: user taps 生成文字 when ready (update() re-renders).
     }catch(e){replaceAttachment(temp,null);throw e}
    }catch(e){progress=null;state='idle';error='录音处理失败：'+(e.message||e);render()}
   }
@@ -169,7 +175,7 @@ export const RecordBlock=Node.create({
      else{recorder.resume();state='recording';startedAt=Date.now()-elapsed*1000}
      render()
     }
-    const stop=el('button');stop.className='recStop';stop.append(createElement(Square),'停止并转文字')
+    const stop=el('button');stop.className='recStop';stop.append(createElement(Square),'停止')
     stop.onclick=()=>{elapsed=state==='paused'?elapsed:(Date.now()-startedAt)/1000;recorder.stop()}
     const cancel=el('button');cancel.append(createElement(Trash2),'取消')
     cancel.onclick=()=>{state='cancelled';recorder.stop()}
@@ -187,7 +193,7 @@ export const RecordBlock=Node.create({
    if(!validAttach(current.attrs.aid)){
     const box=el('div');box.className='recEmpty'
     const head=el('div');head.className='mediaEmptyHead';head.append(createElement(Mic),'录音')
-    const hint=el('small');hint.textContent='录完自动在 iPad 上转成文字，文本显示在录音下方'
+    const hint=el('small');hint.textContent='录完点「生成文字」，在 iPad 上转成文字显示在录音下方'
     const actions=el('div');actions.className='mediaActions'
     const btn=el('button');btn.className='recStart';btn.append(createElement(Mic),'开始录音');btn.onclick=start
     actions.append(btn);box.append(head,hint,actions)
@@ -254,7 +260,7 @@ export const RecordBlock=Node.create({
      line.append(ts,text);foot.append(line)
     })
    }else{
-    const btn=el('button');btn.className='recTranscribe';btn.append(createElement(FileText),'转成文字（iPad 上完成）')
+    const btn=el('button');btn.className='recTranscribe';btn.append(createElement(FileText),'生成文字')
     btn.onclick=transcribe;foot.append(btn)
     if(current.attrs.status==='done'){const e=el('div');e.className='recEmptyText';e.textContent='没有识别到语音内容';foot.append(e)}
    }
