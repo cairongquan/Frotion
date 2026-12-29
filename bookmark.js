@@ -8,6 +8,30 @@ function web(value){
   if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return u
  }catch{}
 }
+export function renderWebLinks(box,doc){
+ const links=[]
+ function visit(node){
+  if(node.type==='bookmark'){
+   const u=web(node.attrs?.href)
+   if(u)links.push({href:u.href,title:node.attrs.title||u.hostname})
+  }else node.content?.forEach(visit)
+ }
+ if(doc)visit(doc)
+ box.hidden=!links.length
+ box.replaceChildren()
+ if(!links.length)return
+ const heading=el('h3')
+ heading.textContent='Web 书签 · '+links.length
+ box.append(heading)
+ for(const {href,title} of links){
+  const row=el('a'),icon=el('i'),name=el('span')
+  row.className='backlinkRow'
+  row.href=href;row.title=href;row.target='_blank';row.rel='noopener noreferrer'
+  icon.append(createElement(Globe))
+  name.textContent=title
+  row.append(icon,name);box.append(row)
+ }
+}
 export function insertBookmark(ed){
  ed.chain().focus().insertContent([{type:'bookmark'},{type:'paragraph'}]).run()
 }

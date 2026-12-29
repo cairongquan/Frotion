@@ -691,9 +691,10 @@ body.dark .calloutIcon:hover{background:#ffffff14}
 .calloutColors button[data-color=pink]{background:#f4dfeb}.calloutColors button[data-color=brown]{background:#eee0da}
 .calloutPanel button.active{outline:2px solid var(--focus);outline-offset:-2px}
 /* 反向链接 */
-#backlinks{margin-top:34px;padding-top:14px;border-top:1px solid var(--line)}
-#backlinks h3{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);font-weight:600;margin:0 0 6px;min-height:30px}
+:is(#backlinks,#webLinks){margin-top:34px;padding-top:14px;border-top:1px solid var(--line)}
+:is(#backlinks,#webLinks) h3{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);font-weight:600;margin:0 0 6px;min-height:30px}
 .backlinkRow{display:flex;align-items:center;gap:9px;width:100%;min-height:38px;padding:6px 8px;border-radius:var(--radius-item);color:var(--muted);font-size:15px}
+#webLinks a.backlinkRow{text-decoration:none}
 .backlinkRow:hover{background:var(--hover);color:var(--ink)}
 .backlinkRow i{display:inline-flex;flex:none}.backlinkRow svg{width:17px;height:17px}
 .backlinkRow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -765,9 +766,9 @@ body.dark .sheet th{background:#ffffff08}
 .mathView{min-height:42px;padding:8px 12px;border-radius:6px}
 /* 附件与反向链接：标题层级统一 */
 #attachments{margin-top:36px}
-#attachments h3,#backlinks h3{font-size:13px;font-weight:600;color:var(--soft);min-height:28px;padding:0 8px;margin:0 0 2px;display:flex;align-items:center;gap:6px}
-#backlinks{margin-top:28px;padding-top:12px}
-#backlinks h3{padding:0 8px}
+#attachments h3,:is(#backlinks,#webLinks) h3{font-size:13px;font-weight:600;color:var(--soft);min-height:28px;padding:0 8px;margin:0 0 2px;display:flex;align-items:center;gap:6px}
+:is(#backlinks,#webLinks){margin-top:28px;padding-top:12px}
+:is(#backlinks,#webLinks) h3{padding:0 8px}
 .backlinkRow{min-height:36px;font-size:15px;padding:5px 8px}
 .attachRow{min-height:40px}
 .attachLink{min-height:40px;padding:5px 4px 5px 8px}
