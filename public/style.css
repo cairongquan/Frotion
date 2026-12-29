@@ -554,3 +554,6 @@ button svg{display:block}
  .filters{max-width:100%;overflow-x:auto;scrollbar-width:none}
  .filters button{flex:none}
 }
+footer{display:grid;grid-template-columns:1fr 1fr}
+footer button{min-width:0;min-height:var(--row-size);white-space:nowrap}
+#importMd{grid-column:1/-1}

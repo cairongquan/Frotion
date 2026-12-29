@@ -2,7 +2,8 @@ import {BookmarkBlock,insertBookmark} from './bookmark.js'
 import {tables,insertTable} from './grid.js'
 import {Code as Snippet} from './snippet.js'
 import {tree,expand,normalize,uid,pageLink,pageJump,choosePage} from './pages.js'
-import {Picture,mediaProps,coverControls,exportData,restoreMedia,imagePanel} from './media.js'
+import {Picture,mediaProps,coverControls,exportData,restoreMedia,imagePanel,upload} from './media.js'
+import {parseMarkdown} from './markdown.js'
 import {Column,Split} from './blocks.js'
 import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon} from "lucide"
 import {glyph,setupPicker} from './picker.js'
@@ -12,7 +13,7 @@ import StarterKit from '@tiptap/starter-kit'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
-import {createElement,Upload,Search,SquarePen,Download,PanelLeft,Star,Ellipsis,Bold,Italic,Underline,Strikethrough,Heading1,Heading2,Heading3,List,ListOrdered,ListTodo,Quote,Code,SquareCode,Minus,Undo2,Redo2,Type,Link} from 'lucide'
+import {createElement,Upload,FileUp,Search,SquarePen,Download,PanelLeft,Star,Ellipsis,Bold,Italic,Underline,Strikethrough,Heading1,Heading2,Heading3,List,ListOrdered,ListTodo,Quote,Code,SquareCode,Minus,Undo2,Redo2,Type,Link} from 'lucide'
 const $=s=>document.querySelector(s), el=t=>document.createElement(t)
 const title=$('#title'),status=$('#save'),search=el('input')
 let rev,body,page,editor,timer,dirty=false,busy=false,conflict=false,seq=0
@@ -340,6 +341,59 @@ $('#file').onchange=async e=>{
   normalize(x.pages,true);await restoreMedia(x)
   body.pages=body.pages.concat(x.pages);search.value='';openPage(x.pages.find(p=>!p.trash)||x.pages[0]);change();if(page.trash)home('trash')
  }catch{alert('请检查备份格式、图片和大小（正文约 8 MB，媒体 90 MB）')}
+}
+bind('#importMd',FileUp,()=>$('#mdFile').click())
+$('#mdFile').onchange=async e=>{
+ const files=[...e.target.files];e.target.value=''
+ if(!files.length)return
+ try{
+  if(files.some(f=>f.size>7900000))throw Error()
+  const parsed=[]
+  for(const f of files)parsed.push(parseMarkdown(await f.text(),f.name))
+  if(!confirm('导入 '+parsed.length+' 个 Markdown 文件为新页面？现有页面将保留。'))return
+  let local=0,failed=0
+  for(const item of parsed){
+   const queue=item.images.filter(x=>!x.local)
+   local+=item.images.length-queue.length
+   let at=0
+   const walk=async node=>{
+    if(!node.content)return
+    for(let k=0;k<node.content.length;k++){
+     const child=node.content[k]
+     if(child.type==='picture'&&!child.attrs.id){
+      const img=queue[at++]
+      try{
+       let blob
+       if(img.src.startsWith('data:'))blob=await (await fetch(img.src)).blob()
+       else{
+        const src=new URL(img.src)
+        if(src.protocol!=='https:')throw Error()
+        const r=await fetch(src,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})
+        if(!r.ok||!r.headers.get('Content-Type')?.startsWith('image/')||Number(r.headers.get('Content-Length'))>20000000)throw Error()
+        blob=await r.blob()
+       }
+       child.attrs.id=await upload(blob)
+      }catch{
+       failed++
+       const label=img.alt||'图片'
+       node.content[k]={type:'paragraph',content:/^https?:\/\//i.test(img.src)
+        ?[{type:'text',text:label,marks:[{type:'link',attrs:{href:img.src}}]}]
+        :[{type:'text',text:'[图片: '+label+']'}]}
+      }
+     }else await walk(child)
+    }
+   }
+   await walk(item.doc)
+   editor.schema.nodeFromJSON(item.doc).check()
+  }
+  const pages=parsed.map(x=>({id:uid(),parent:null,title:x.title,icon:'',doc:x.doc,edited:Date.now()}))
+  if(new Blob([JSON.stringify([body.pages,pages])]).size>7900000)throw Error()
+  body.pages=body.pages.concat(pages);search.value='';openPage(pages[0]);change()
+  const notes=[]
+  if(local)notes.push(local+' 张本地图片无法带入，已保留占位文字')
+  if(failed)notes.push(failed+' 张远程图片下载失败，已降级为链接')
+  if(notes.length)alert('导入完成。'+notes.join('；')+'。')
+ }catch{alert('Markdown 导入失败，请检查文件格式和大小（正文约 8 MB）')}
 }
 const screenButton=$('#screen')
 screenButton.hidden=!document.fullscreenEnabled
