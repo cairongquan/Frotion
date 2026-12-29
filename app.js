@@ -6,6 +6,7 @@ import {Picture,mediaProps,coverControls,exportData,restoreMedia,imagePanel,uplo
 import {parseMarkdown,exportMarkdown} from './markdown.js'
 import {TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,setAlign} from './notion.js'
 import {AttachRef,initAttachments,renderAttachments,chooseAttachments,attachProps,syncAttachments} from './attach.js'
+import {RecordBlock} from './record.js'
 import {Column,Split} from './blocks.js'
 import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon} from "lucide"
 import {glyph,setupPicker} from './picker.js'
@@ -290,7 +291,7 @@ function openPage(p){
  detach?.();editor?.destroy();page=p;title.value=p.title;layout();nav()
  document.body.classList.remove('open')
  $('#scroll').scrollTop=0
- editor=new Editor({element:$('#edit'),editorProps:(()=>{const mp=mediaProps(()=>editor),ap=attachProps(()=>editor);return{...mp,handlePaste:(v,e)=>ap.handlePaste(v,e)||mp.handlePaste(v,e),handleDrop:(v,e)=>ap.handleDrop(v,e)||mp.handleDrop(v,e),attributes:{spellcheck:'false'}}})(),extensions:[...tables,AttachRef,TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
+ editor=new Editor({element:$('#edit'),editorProps:(()=>{const mp=mediaProps(()=>editor),ap=attachProps(()=>editor);return{...mp,handlePaste:(v,e)=>ap.handlePaste(v,e)||mp.handlePaste(v,e),handleDrop:(v,e)=>ap.handleDrop(v,e)||mp.handleDrop(v,e),attributes:{spellcheck:'false'}}})(),extensions:[...tables,AttachRef,RecordBlock,TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
  onUpdate:({editor})=>{p.doc=editor.getJSON();syncAttachments(editor,p);change();clearTimeout(backlinkTimer);backlinkTimer=setTimeout(renderPageFooter,800)}})
  $('#icons').hidden=true; p.doc=editor.getJSON();resize();renderAttachments();renderPageFooter();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
 }

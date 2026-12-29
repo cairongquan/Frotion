@@ -12,3 +12,7 @@ __pycache__/
 *.db
 *.tar
 *.zip
+asr/*.onnx
+asr/sherpa-onnx-*
+asr/tokens.txt
+asr/lib/

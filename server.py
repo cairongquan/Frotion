@@ -106,6 +106,78 @@ def preview(address):
         except (OSError,ValueError,http.client.HTTPException): pass
     return out
 
+
+# --- Server-side transcription (sherpa-onnx Paraformer, on demand) ---
+import subprocess, wave, contextlib
+asr_dir=root/'asr'
+asr_bin=asr_dir/'sherpa-onnx-vad-with-offline-asr'
+asr_jobs={}
+asr_lock=threading.Lock()
+asr_sem=threading.BoundedSemaphore(1)
+
+def wav_duration(path):
+    try:
+        with contextlib.closing(wave.open(str(path))) as w:
+            return w.getnframes()/max(1,w.getframerate())
+    except Exception:
+        return 0
+
+def parse_asr_output(text,duration):
+    segments=[]
+    for line in text.splitlines():
+        line=line.strip()
+        if not line: continue
+        # JSON result lines
+        if line.startswith('{'):
+            try:
+                obj=json.loads(line)
+            except ValueError:
+                obj=None
+            if isinstance(obj,dict) and obj.get('text'):
+                segments.append({'start':round(float(obj.get('start',0)),2),
+                                 'end':round(float(obj.get('end',duration)),2),
+                                 'text':str(obj['text']).strip()})
+                continue
+        m=re.match(r'^(\d+(?:\.\d+)?)\s*(?:--|-|~|to)\s*(\d+(?:\.\d+)?)\s*[:：]\s*(.+)$',line)
+        if m and m.group(3).strip():
+            segments.append({'start':round(float(m.group(1)),2),'end':round(float(m.group(2)),2),'text':m.group(3).strip()})
+    if segments:
+        return [s for s in segments if s['text']]
+    # Fallback: last non-config plain line as whole transcript
+    plain=[l.strip() for l in text.splitlines() if l.strip() and not l.startswith(('/','Offline','Vad','--')) and '=' not in l.split(' ')[0]]
+    if plain:
+        body=max(plain,key=len)
+        if len(body)>1:
+            return [{'start':0,'end':round(duration,2),'text':body}]
+    return []
+
+def run_transcribe(aid):
+    job=asr_jobs[aid]
+    with asr_sem:
+        job['state']='running'; job['started']=time.monotonic()
+        path=attach_dir/aid
+        duration=wav_duration(path)
+        job['duration']=duration
+        try:
+            if not asr_bin.is_file():
+                raise RuntimeError('转写模型未部署到服务器')
+            cmd=[str(asr_bin),
+                 '--silero-vad-model='+str(asr_dir/'silero_vad.onnx'),
+                 '--paraformer='+str(asr_dir/'model.int8.onnx'),
+                 '--tokens='+str(asr_dir/'tokens.txt'),
+                 '--num-threads=2',str(path)]
+            env=dict(os.environ,LD_LIBRARY_PATH=str(asr_dir/'lib'))
+            proc=subprocess.run(cmd,capture_output=True,text=True,timeout=max(180,duration*15+60),env=env)
+            out=(proc.stdout or '')+'\n'+(proc.stderr or '')
+            segments=parse_asr_output(proc.stdout or '',duration)
+            if proc.returncode!=0 and not segments:
+                raise RuntimeError('识别进程失败（code %s）'%proc.returncode)
+            job.update(state='done',progress=1,segments=segments)
+        except subprocess.TimeoutExpired:
+            job.update(state='error',error='转写超时')
+        except Exception as e:
+            job.update(state='error',error=str(e)[:200])
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, status, value, mime='application/json', cache='no-store'):
         raw = value if isinstance(value,bytes) else json.dumps(value,ensure_ascii=False).encode()
@@ -170,6 +242,26 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 slots.release()
             return self.send(200,result)
+        if self.path=='/transcribe':
+            if self.headers.get('X-Folio-Format')!='2': return self.send(400,dict(error='bad format'))
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 0<size<=4096: raise ValueError
+                aid=json.loads(self.rfile.read(size)).get('aid','')
+                if not re.fullmatch(r'[a-f0-9]{32}',aid or ''): raise ValueError
+            except (ValueError,TypeError,AttributeError):
+                return self.send(400,dict(error='bad aid'))
+            if not (attach_dir/aid).is_file(): return self.send(404,dict(error='录音文件不存在'))
+            if not asr_bin.is_file(): return self.send(503,dict(error='转写模型未部署到服务器'))
+            with asr_lock:
+                job=asr_jobs.get(aid)
+                if not job or job['state'] in ('done','error'):
+                    if job and job['state']=='done':
+                        return self.send(200,dict(state='done',progress=1,segments=job.get('segments',[])))
+                    asr_jobs[aid]=dict(state='queued',progress=0,segments=[],queued=time.monotonic())
+                    threading.Thread(target=run_transcribe,args=(aid,),daemon=True).start()
+                    job=asr_jobs[aid]
+            return self.send(202,dict(state=job['state'],progress=job.get('progress',0)))
         if self.path.startswith('/attachments'):
             return self.upload_attachment()
         if self.path!='/media': return self.send(404,None)
@@ -195,6 +287,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200,dict(id=key))
 
     def do_GET(self):
+        tm=re.fullmatch(r'/transcribe/([a-f0-9]{32})',self.path)
+        if tm:
+            job=asr_jobs.get(tm.group(1))
+            if not job: return self.send(200,dict(state='none',progress=0,segments=[]))
+            progress=job.get('progress',0)
+            if job['state']=='running':
+                elapsed=time.monotonic()-job.get('started',time.monotonic())
+                expected=max(6,(job.get('duration') or 10)*0.8)
+                progress=min(0.95,0.05+elapsed/expected*0.9)
+            return self.send(200,dict(state=job['state'],progress=round(progress,3),
+                                      segments=job.get('segments',[]),error=job.get('error','')))
         m=re.fullmatch(r'/attachments/([a-f0-9]{32})(\?inline=1)?',self.path)
         if m:
             with closing(sqlite3.connect(db)) as c:
@@ -203,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
             if not row or not path.is_file(): return self.send(404,None)
             name,size,mime=row
             inline=bool(m.group(2))
-            safe={'video/mp4','video/webm','video/quicktime','video/x-m4v','audio/mpeg','audio/mp4','audio/wav','audio/x-wav','audio/ogg','audio/flac','audio/aac','application/pdf','image/png','image/jpeg','image/gif','image/webp'}
+            safe={'video/mp4','video/webm','video/quicktime','video/x-m4v','audio/mpeg','audio/mp4','audio/wav','audio/x-wav','audio/ogg','audio/flac','audio/aac','audio/webm','application/pdf','image/png','image/jpeg','image/gif','image/webp'}
             ext_mime={'.mp4':'video/mp4','.m4v':'video/x-m4v','.mov':'video/quicktime','.webm':'video/webm','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.aac':'audio/aac','.pdf':'application/pdf'}
             if inline and mime not in safe:
                 mime=ext_mime.get(os.path.splitext(name)[1].lower(),'application/octet-stream')

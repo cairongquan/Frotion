@@ -73,7 +73,7 @@ const pending=new Map(),gone=new Set()
 export function syncAttachments(ed,page,graceMs=60000){
  if(!ed||ed.isDestroyed||!page||!Array.isArray(page.attachments))return
  const refs=new Set()
- ed.state.doc.descendants(node=>{if(['videoBlock','audioBlock','pdfBlock'].includes(node.type.name)&&validAttach(node.attrs.aid))refs.add(node.attrs.aid)})
+ ed.state.doc.descendants(node=>{if(['videoBlock','audioBlock','pdfBlock','recordBlock'].includes(node.type.name)&&validAttach(node.attrs.aid))refs.add(node.attrs.aid)})
  let changed=false
  for(const aid of refs){
   const p=pending.get(aid)
@@ -84,7 +84,7 @@ export function syncAttachments(ed,page,graceMs=60000){
  }
  for(let i=page.attachments.length-1;i>=0;i--){
   const a=page.attachments[i]
-  if(!['audio','video','pdf'].includes(a.kind)||!validAttach(a.id)||a.uploading!==undefined||refs.has(a.id))continue
+  if(!['audio','video','pdf','record'].includes(a.kind)||!validAttach(a.id)||a.uploading!==undefined||refs.has(a.id))continue
   page.attachments.splice(i,1);changed=true
   if(gone.has(a.id)||pending.has(a.id))continue
   const timer=setTimeout(()=>{

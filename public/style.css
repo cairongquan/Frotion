@@ -909,3 +909,48 @@ body #marquee,body.dark #marquee{background:#3989d51c;border:0;border-radius:2px
  background-color:color-mix(in srgb,#2383e2 17%,transparent);border-radius:4px;
  box-shadow:none
 }
+
+/* Recording block */
+.recordBlock{margin:8px 0}
+.recCard{background:var(--hover);border-radius:6px;padding:12px 14px;color:var(--ink)}
+.recEmpty small{display:block;margin-top:6px;color:var(--muted)}
+.recStart{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--pop);color:var(--ink);width:auto}
+.recStart svg{color:#e5484d}
+.recHead{display:flex;align-items:center;gap:8px;min-height:28px;font-size:14px}
+.recDot{width:10px;height:10px;border-radius:50%;background:#e5484d;flex:none;animation:recPulse 1.2s ease-in-out infinite}
+.recDot.paused{animation:none;opacity:.45}
+@keyframes recPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}
+@media(prefers-reduced-motion:reduce){.recDot,.recSkeleton{animation:none}}
+.recTime{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px}
+.recWave{display:block;width:100%;height:56px;margin:8px 0}
+.recSeek{cursor:pointer}
+.recActions{display:flex;gap:8px;flex-wrap:wrap}
+.recActions button{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--pop);color:var(--ink);width:auto}
+.recActions .recStop{background:#e5484d;border-color:#e5484d;color:#fff}
+.recPlayer{display:flex;align-items:center;gap:10px}
+.recPlayer .recWave{flex:1;min-width:0;margin:0}
+.recPlayer .recTime{margin-left:0;flex:none}
+.recPlay{width:44px;height:44px;min-height:44px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;background:var(--pop);border:1px solid var(--line);color:var(--ink);padding:0}
+.recTools{display:flex;gap:2px;flex:none}
+.recTools a,.recTools button{display:inline-flex;align-items:center;justify-content:center;width:38px;min-height:38px;padding:5px;border-radius:6px;color:var(--muted)}
+.recTools a:hover,.recTools button:hover{background:var(--paper);color:var(--ink)}
+.recName{font-size:12px;color:var(--soft);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recError{display:flex;align-items:center;gap:7px;margin-top:10px;color:#dc5854;font-size:13px}
+.recError svg{width:16px;height:16px;flex:none}
+.recTranscript{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.recTranscribe{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--pop);color:var(--ink);width:auto}
+.recLoadingText{font-size:13px;color:var(--muted);margin-bottom:8px}
+.recProgress{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-bottom:12px}
+.recProgressBar{display:block;height:100%;width:var(--p,5%);background:var(--focus,#2383e2);border-radius:2px;transition:width .6s ease}
+.recSkeleton{height:14px;border-radius:4px;background:color-mix(in srgb,var(--muted) 18%,transparent);margin:9px 0;animation:bone 1.45s ease-in-out infinite alternate}
+.recTranscriptHead{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted);margin-bottom:6px}
+.recTranscriptHead span{display:inline-flex;align-items:center;gap:6px;margin-right:auto}
+.recTranscriptHead svg{width:15px;height:15px}
+.recTranscriptHead button{display:inline-flex;align-items:center;justify-content:center;width:32px;min-height:32px;padding:5px;border-radius:6px;color:var(--muted)}
+.recTranscriptHead button:hover{background:var(--paper);color:var(--ink)}
+.recSegment{display:flex;gap:10px;align-items:flex-start;padding:3px 0}
+.recTs{flex:none;min-height:28px;padding:2px 6px;border-radius:5px;color:var(--focus,#2383e2);font-size:12px;font-variant-numeric:tabular-nums;width:auto}
+.recTs:hover{background:var(--paper)}
+.recSegText{flex:1;min-width:0;line-height:1.65;outline:none;border-radius:4px;padding:1px 4px}
+.recSegText:focus{background:var(--paper)}
+.recEmptyText{font-size:13px;color:var(--soft);margin-top:8px}

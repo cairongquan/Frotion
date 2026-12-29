@@ -295,6 +295,10 @@ export function exportMarkdown(page,pages=[]){
     case 'bookmark':out.push('['+esc(a.title||a.href||'书签')+']('+(a.href||'')+')');break
     case 'videoBlock':case 'audioBlock':case 'pdfBlock':
      out.push('['+esc(a.name||a.src||'媒体')+']('+(a.aid?'/attachments/'+a.aid:a.src||'')+')');break
+    case 'recordBlock':{
+     let segs=[];try{segs=JSON.parse(a.segments||'[]')}catch{}
+     out.push('['+esc(a.name||'录音')+']('+(a.aid?'/attachments/'+a.aid:'')+')'+(segs.length?'\n\n'+segs.map(s=>s.text).join('\n'):''))
+     break}
     case 'mathBlock':out.push('$$\n'+(a.tex||'')+'\n$$');break
     case 'toc':out.push('[TOC]');break
     case 'pageJump':out.push('[['+titleOf(a.target)+']]');break
