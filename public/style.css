@@ -571,3 +571,27 @@ footer #help{width:32px;min-width:32px;min-height:32px;justify-content:center;pa
 #shortcuts dt{font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap}
 #shortcuts dd{margin:0;font-size:13px;color:var(--muted);text-align:left;white-space:nowrap}
 #workspaceMenu[aria-expanded=true],#help[aria-expanded=true]{background:var(--hover);color:var(--ink)}
+
+/* attachments */
+.attachRef{font-size:.72em;color:var(--focus,#2878bc);cursor:pointer;padding:0 1px;vertical-align:super;line-height:0;white-space:nowrap}
+.attachRef:hover{text-decoration:underline}
+.attachRef.missing{color:var(--muted);cursor:default}
+#attachments{position:static;margin:48px 0 0;padding-top:18px;border-top:1px solid var(--line);box-shadow:none;background:none}
+#attachments h3{display:flex;align-items:center;gap:8px;font-size:15px;margin:0 0 10px;color:var(--ink)}
+#attachments h3 svg{width:18px;height:18px}
+.attachRow{display:flex;align-items:center;gap:12px;min-height:var(--row-size,40px);padding:7px 9px;border-radius:var(--radius-item,6px);position:relative}
+.attachRow:hover{background:var(--hover)}
+.attachRow.flash{animation:attachFlash 1.4s ease}
+@keyframes attachFlash{0%,40%{background:var(--selection)}100%{background:transparent}}
+.attachIcon{position:relative;display:flex;align-items:center;justify-content:center;width:38px;height:38px;flex:none;border:1px solid var(--line);border-radius:8px;color:var(--muted);background:var(--pop)}
+.attachIcon svg{width:20px;height:20px}
+.attachIcon small{position:absolute;bottom:-5px;right:-5px;font-size:8px;line-height:1;padding:2px 3px;border-radius:3px;background:var(--muted);color:var(--paper);letter-spacing:.02em}
+.attachMain{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.attachMain span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;color:var(--ink)}
+.attachMain small{color:var(--muted);font-size:12px}
+.attachRow>a,.attachRow>button{display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex:none;border-radius:6px;color:var(--muted)}
+.attachRow>a:hover,.attachRow>button:hover{background:var(--hover);color:var(--ink)}
+.attachRow>a svg,.attachRow>button svg{width:18px;height:18px}
+.attachProgress{position:absolute;left:9px;right:9px;bottom:2px;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.attachProgress::after{content:'';display:block;height:100%;width:var(--p,0%);background:var(--focus,#2878bc);transition:width .2s}
+@media(pointer:coarse){.attachRow>a,.attachRow>button{width:40px;height:40px}}

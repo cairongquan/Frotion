@@ -3,6 +3,8 @@ import {insertBookmark} from './bookmark.js'
 import {Table2,Bookmark} from 'lucide'
 import {selection,joinColumns,ungroup} from './blocks.js'
 import {imagePanel} from './media.js'
+import {chooseAttachments} from './attach.js'
+import {Paperclip} from 'lucide'
 import {Image as Photo,FileText,Columns2} from 'lucide'
 import {findEmoji} from './picker.js'
 import {Node} from '@tiptap/core'
@@ -31,7 +33,7 @@ function place(panel,rect,above=false){
  panel.style.top=Math.max(low,Math.min(high-h,flip?rect.top-h-7:rect.bottom+7))+'px'
  panel.style.left=Math.max(6,Math.min(innerWidth-w-6,rect.left-(above?w/3:0)))+'px'
 }
-const hints=['text paragraph','h1 heading','h2 heading','h3 heading','todo task','bullet list','number list','quote','code','divider','callout','toggle','image picture photo','table grid','page link 页面引用 跳转','bookmark web 书签 网页']
+const hints=['text paragraph','h1 heading','h2 heading','h3 heading','todo task','bullet list','number list','quote','code','divider','callout','toggle','image picture photo','table grid','page link 页面引用 跳转','bookmark web 书签 网页','attachment file 附件 文件 上传']
 export function attach(ed,buttons,pages,linkPage){
  const root=ed.view.dom,tools=$('#tools'),menu=$('#slash'),handles=$('#handles'),guide=$('#guide')
  const abort=new AbortController(),on=(target,type,fn,capture=false)=>target.addEventListener(type,fn,{capture,signal:abort.signal})
@@ -43,6 +45,7 @@ export function attach(ed,buttons,pages,linkPage){
  blocks.push(['表格',createElement(Table2),()=>insertTable(ed)])
  blocks.push(['链接到页面',createElement(FileText),linkPage])
  blocks.push(['Web 书签',createElement(Bookmark),()=>insertBookmark(ed)])
+ blocks.push(['附件',createElement(Paperclip),()=>chooseAttachments(ed)])
  const palette=button(Palette,'文字与背景色'),colors=document.createElement('div')
  colors.className='paints';colors.hidden=true
  tools.append(palette,colors)

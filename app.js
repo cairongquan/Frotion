@@ -4,6 +4,7 @@ import {Code as Snippet} from './snippet.js'
 import {tree,expand,normalize,uid,pageLink,pageJump,choosePage} from './pages.js'
 import {Picture,mediaProps,coverControls,exportData,restoreMedia,imagePanel,upload} from './media.js'
 import {parseMarkdown} from './markdown.js'
+import {AttachRef,initAttachments,renderAttachments,chooseAttachments,attachProps} from './attach.js'
 import {Column,Split} from './blocks.js'
 import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon} from "lucide"
 import {glyph,setupPicker} from './picker.js'
@@ -171,6 +172,7 @@ function view(isHome){
  library=isHome
  $('#library').hidden=!library
  for(const id of ['scroll','star','more'])$('#'+id).hidden=library
+ if(library)$('#attachments').hidden=true
  $('#options').hidden=$('#icons').hidden=true
  document.body.classList.remove('open')
 }
@@ -212,6 +214,7 @@ function theme(dark){
 theme(localStorage.appearance!=='light')
 $('#theme').onclick=()=>{const dark=!document.body.classList.contains('dark');theme(dark);localStorage.appearance=dark?'dark':'light'}
 const showCover=coverControls(()=>page,()=>{layout();change()})
+initAttachments({page:()=>page,editor:()=>editor,change})
 function layout(){
  showCover()
  const font=page.font===true?'serif':page.font||'sans'
@@ -239,9 +242,9 @@ function openPage(p){
  detach?.();editor?.destroy();page=p;title.value=p.title;layout();nav()
  document.body.classList.remove('open')
  $('#scroll').scrollTop=0
- editor=new Editor({element:$('#edit'),editorProps:{...mediaProps(()=>editor),attributes:{spellcheck:'false'}},extensions:[...tables,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
+ editor=new Editor({element:$('#edit'),editorProps:(()=>{const mp=mediaProps(()=>editor),ap=attachProps(()=>editor);return{...mp,handlePaste:(v,e)=>ap.handlePaste(v,e)||mp.handlePaste(v,e),handleDrop:(v,e)=>ap.handleDrop(v,e)||mp.handleDrop(v,e),attributes:{spellcheck:'false'}}})(),extensions:[...tables,AttachRef,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
  onUpdate:({editor})=>{p.doc=editor.getJSON();change()}})
- $('#icons').hidden=true; p.doc=editor.getJSON();resize();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
+ $('#icons').hidden=true; p.doc=editor.getJSON();resize();renderAttachments();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
 }
 const buttons=[]
 for(const [label,icon,cmd,n,args] of [
@@ -275,6 +278,7 @@ $('#insertBookmark').onclick=()=>insertBookmark(editor)
 $('#insertPage').onclick=()=>choosePage(editor,live,page)
 $('#insertTable').onclick=()=>insertTable(editor)
 $('#insertImage').onclick=()=>imagePanel(editor)
+$('#insertAttach').onclick=()=>chooseAttachments(editor)
 bind('#backup',Download,async()=>{
  try{download('folio.json',await exportData(body))}catch(e){alert(e.message)}
 })

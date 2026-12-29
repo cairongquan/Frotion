@@ -1,4 +1,4 @@
-import json, os, sqlite3, gzip, hashlib, re
+import json, os, sqlite3, gzip, hashlib, re, shutil, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from contextlib import closing
@@ -6,10 +6,13 @@ from contextlib import closing
 root = Path(__file__).parent
 data = root / 'data'
 data.mkdir(exist_ok=True)
+attach_dir=data/'attachments'
+attach_dir.mkdir(exist_ok=True)
 db = data / 'folio.sqlite'
 with closing(sqlite3.connect(db)) as c:
     c.execute('CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, mime TEXT, data BLOB)')
     c.execute('CREATE TABLE IF NOT EXISTS workspace(id INTEGER PRIMARY KEY, rev INTEGER, body TEXT)')
+    c.execute('CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY, name TEXT, mime TEXT, size INTEGER)')
     c.execute("INSERT OR IGNORE INTO workspace VALUES(1,0,'null')")
     c.commit()
 
@@ -18,7 +21,7 @@ compressed = gzip.compress(script, compresslevel=4)
 
 import base64, http.client, ipaddress, socket, ssl, threading, time
 from html.parser import HTMLParser
-from urllib.parse import urlsplit, urljoin, quote
+from urllib.parse import urlsplit, urljoin, quote, parse_qs
 
 slots = threading.BoundedSemaphore(4)
 
@@ -117,6 +120,43 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
 
+
+    def upload_attachment(self):
+        if self.headers.get('X-Folio-Format')!='2': return self.send(400,None)
+        try:
+            n=int(self.headers.get('Content-Length','-1'))
+        except ValueError:
+            return self.send(400,None)
+        if n<0: return self.send(411,None)
+        raw_name=parse_qs(urlsplit(self.path).query).get('name',['file'])[0]
+        name=os.path.basename(raw_name.replace('\\','/')).strip() or 'file'
+        name=''.join(ch for ch in name if ch not in '\x00\r\n')[:255] or 'file'
+        mime=(self.headers.get('Content-Type') or 'application/octet-stream')[:200]
+        aid=uuid.uuid4().hex
+        tmp=attach_dir/(aid+'.tmp'); final=attach_dir/aid
+        remaining=n
+        try:
+            with open(tmp,'wb') as out:
+                while remaining>0:
+                    chunk=self.rfile.read(min(262144,remaining))
+                    if not chunk: raise IOError('short body')
+                    out.write(chunk); remaining-=len(chunk)
+            os.replace(tmp,final)
+            with closing(sqlite3.connect(db)) as c:
+                c.execute('INSERT INTO attachments VALUES(?,?,?,?)',(aid,name,mime,n)); c.commit()
+        except (OSError,sqlite3.Error):
+            tmp.unlink(missing_ok=True); final.unlink(missing_ok=True)
+            return self.send(500,None)
+        return self.send(200,dict(id=aid,name=name,mime=mime,size=n))
+
+    def do_DELETE(self):
+        m=re.fullmatch(r'/attachments/([a-f0-9]{32})',self.path)
+        if not m or self.headers.get('X-Folio-Format')!='2': return self.send(404,None)
+        with closing(sqlite3.connect(db)) as c:
+            c.execute('DELETE FROM attachments WHERE id=?',(m.group(1),)); c.commit()
+        (attach_dir/m.group(1)).unlink(missing_ok=True)
+        return self.send(200,dict(ok=True))
+
     def do_POST(self):
         if self.path=='/preview':
             if self.headers.get('X-Folio-Format')!='2': return self.send(400,{})
@@ -130,6 +170,8 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 slots.release()
             return self.send(200,result)
+        if self.path.startswith('/attachments'):
+            return self.upload_attachment()
         if self.path!='/media': return self.send(404,None)
         if self.headers.get('X-Folio-Format')!='2': return self.send(400,None)
         try:
@@ -153,6 +195,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200,dict(id=key))
 
     def do_GET(self):
+        m=re.fullmatch(r'/attachments/([a-f0-9]{32})',self.path)
+        if m:
+            with closing(sqlite3.connect(db)) as c:
+                row=c.execute('SELECT name,size FROM attachments WHERE id=?',(m.group(1),)).fetchone()
+            path=attach_dir/m.group(1)
+            if not row or not path.is_file(): return self.send(404,None)
+            name,size=row
+            self.send_response(200)
+            self.send_header('Content-Type','application/octet-stream')
+            self.send_header('Content-Length',str(size))
+            self.send_header('Content-Disposition',"attachment; filename*=UTF-8''"+quote(name))
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Content-Security-Policy',"default-src 'none'; sandbox")
+            self.end_headers()
+            with open(path,'rb') as f:
+                shutil.copyfileobj(f,self.wfile,262144)
+            return
         if re.fullmatch('/media/[a-f0-9]{64}',self.path):
             with closing(sqlite3.connect(db)) as c:
                 row=c.execute('SELECT data,mime FROM media WHERE id=?',(self.path[7:],)).fetchone()

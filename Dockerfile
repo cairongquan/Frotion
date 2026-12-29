@@ -2,7 +2,7 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-COPY scenes.js bookmark.js grid.js snippet.js pages.js media.js blocks.js build.mjs app.js picker.js writing.js .
+COPY scenes.js bookmark.js grid.js snippet.js pages.js media.js blocks.js build.mjs app.js picker.js writing.js markdown.js attach.js .
 RUN npm run build
 FROM python:3.13-alpine
 WORKDIR /app
