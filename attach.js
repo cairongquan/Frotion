@@ -6,6 +6,7 @@ let ctx=null
 export function initAttachments(c){ctx=c}
 const list=()=>{const p=ctx.page();if(!Array.isArray(p.attachments))p.attachments=[];return p.attachments}
 export function attachIndex(aid){const i=(ctx?.page()?.attachments||[]).findIndex(a=>a.id===aid);return i<0?null:i+1}
+export function attachLabel(el,aid){const items=ctx?.page()?.attachments||[];const i=items.findIndex(a=>a.id===aid);if(i<0){el.textContent='[失效]';el.classList.add('missing');el.title='附件已删除';return}const name=items[i].name||'未命名文件';el.textContent='['+(i+1)+'] '+name;el.classList.remove('missing');el.title=name+'，点击定位附件'}
 export const fmtSize=n=>{if(n<1024)return n+' B';const u=['KB','MB','GB','TB'];let i=-1;do{n/=1024;i++}while(n>=1024&&i<3);return n.toFixed(n>=100?0:1)+' '+u[i]}
 function iconFor(name,mime=''){
  const ext=(name.split('.').pop()||'').toLowerCase()
@@ -70,7 +71,7 @@ export const AttachRef=Node.create({
   return ({node})=>{
    let current=node
    const dom=make('sup');dom.className='attachRef';dom.contentEditable='false'
-   const draw=()=>{const n=attachIndex(current.attrs.aid);dom.textContent=n?'['+n+']':'[失效]';dom.classList.toggle('missing',!n);dom.title=n?'附件 '+n+'，点击定位':'附件已删除'}
+   const draw=()=>attachLabel(dom,current.attrs.aid)
    dom.onclick=e=>{e.preventDefault();e.stopPropagation();focusAttachment(current.attrs.aid)}
    draw();dom.dataset.aid=current.attrs.aid
    return {dom,update(next){if(next.type!==current.type)return false;current=next;dom.dataset.aid=current.attrs.aid;draw();return true},stopEvent:()=>true,ignoreMutation:()=>true}
@@ -111,7 +112,6 @@ export function renderAttachments(){
   const icon=make('span');icon.className='attachIcon';icon.append(createElement(iconFor(fname,a.mime)))
   const dot=fname.lastIndexOf('.')
   const ext=dot>0?fname.slice(dot+1,dot+6).toUpperCase():''
-  if(ext){const tag=make('small');tag.textContent=ext;icon.append(tag)}
   const main=make('span');main.className='attachMain'
   const name=make('span');name.className='attachName';name.textContent='['+(i+1)+'] '+fname;name.title=fname
   const meta=make('small');meta.textContent=a.uploading!==undefined?'上传中 '+Math.round((a.uploading||0)*100)+'%':fmtSize(a.size||0)+(ext?' · '+ext:'')
@@ -130,9 +130,7 @@ export function renderAttachments(){
   box.append(row)
  })
  // renumber inline citations
- document.querySelectorAll('.attachRef').forEach(el=>{
-  const n=attachIndex(el.dataset.aid);el.textContent=n?'['+n+']':'[失效]';el.classList.toggle('missing',!n)
- })
+ document.querySelectorAll('.attachRef').forEach(el=>attachLabel(el,el.dataset.aid))
 }
 export function attachProps(getEditor){
  return {

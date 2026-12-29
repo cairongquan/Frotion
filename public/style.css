@@ -573,33 +573,32 @@ footer #help{width:32px;min-width:32px;min-height:32px;justify-content:center;pa
 #workspaceMenu[aria-expanded=true],#help[aria-expanded=true]{background:var(--hover);color:var(--ink)}
 
 /* attachments */
-.attachRef{font-size:.72em;font-weight:600;color:var(--focus);cursor:pointer;padding:0 1px;vertical-align:super;line-height:0;white-space:nowrap;border-radius:3px;transition:background-color var(--motion-hover) var(--ease-enter)}
-.attachRef:hover{background:var(--selection);text-decoration:none}
-.attachRef.missing{color:var(--soft);cursor:default;font-weight:400}
-.attachRef.missing:hover{background:none}
-body #attachments{position:static;margin:40px 0 0;padding:0;border:0;box-shadow:none;background:none;border-radius:0;display:flex;flex-direction:column;gap:6px;animation:none}
+.attachRef{display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline;font-size:.8em;font-weight:500;line-height:1.5;color:var(--muted);background:var(--hover);cursor:pointer;padding:0 6px;margin:0 1px;white-space:nowrap;border-radius:4px;transition:background-color var(--motion-hover) var(--ease-enter),color var(--motion-hover) var(--ease-enter)}
+.attachRef:hover{background:var(--selection);color:var(--ink)}
+.attachRef.missing{color:var(--soft);cursor:default;background:none}
+.attachRef.missing:hover{background:none;color:var(--soft)}
+body #attachments{position:static;margin:40px 0 0;padding:0;border:0;box-shadow:none;background:none;border-radius:0;display:flex;flex-direction:column;gap:2px;animation:none}
 #attachments[hidden]{display:none}
-#attachments h3{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:0 0 2px;padding:0;color:var(--soft);letter-spacing:.02em;line-height:1.4}
+#attachments h3{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:0 0 4px;padding:0 8px;color:var(--soft);letter-spacing:.02em;line-height:1.4}
 #attachments h3 svg{width:14px;height:14px;color:var(--soft);flex:none}
-.attachRow{display:flex;align-items:stretch;position:relative;border:1px solid var(--line);border-radius:var(--radius-panel);background:var(--paper);overflow:hidden;transition:background-color var(--motion-hover) var(--ease-enter),border-color var(--motion-hover) var(--ease-enter)}
+.attachRow{display:flex;align-items:stretch;position:relative;border:0;border-radius:6px;background:none;overflow:hidden;transition:background-color var(--motion-hover) var(--ease-enter)}
 .attachRow:hover{background:var(--hover)}
 .attachRow.flash{animation:attachFlash 1.4s ease}
-@keyframes attachFlash{0%,40%{background:var(--selection)}100%{background:var(--paper)}}
-.attachLink{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:10px 6px 10px 12px;color:inherit;text-decoration:none;cursor:pointer}
-.attachRow:has(>.attachIcon){align-items:center;gap:12px;padding:10px 12px}
-.attachIcon{position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;border:1px solid var(--line);border-radius:8px;color:var(--muted);background:var(--rail)}
+@keyframes attachFlash{0%,40%{background:var(--selection)}100%{background:transparent}}
+.attachLink{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:48px;padding:6px 4px 6px 8px;color:inherit;text-decoration:none;cursor:pointer}
+.attachRow:has(>.attachIcon){align-items:center;gap:10px;min-height:48px;padding:6px 8px}
+.attachIcon{position:relative;display:flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border:0;border-radius:0;color:var(--soft);background:none}
 .attachIcon svg{width:20px;height:20px}
-.attachIcon small{position:absolute;bottom:-5px;right:-5px;font-size:8px;font-weight:600;line-height:1;padding:2px 3px;border-radius:3px;background:var(--muted);color:var(--paper);letter-spacing:.02em}
-.attachMain{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px}
-.attachName{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:500;line-height:1.4;color:var(--ink)}
-.attachMain small{display:block;color:var(--soft);font-size:12px;line-height:1.4;white-space:nowrap}
-.attachDl{display:flex;align-items:center;justify-content:center;width:32px;height:32px;flex:none;color:var(--soft)}
-.attachDl svg{width:17px;height:17px}
-.attachRow:hover .attachDl{color:var(--muted)}
-#attachments .attachRow>button.attachDel{display:flex;align-items:center;justify-content:center;width:38px;min-width:38px;min-height:0;padding:0;flex:none;border-radius:0;color:var(--soft);opacity:0;transition:opacity var(--motion-hover) var(--ease-enter),background-color var(--motion-hover) var(--ease-enter),color var(--motion-hover) var(--ease-enter)}
+.attachMain{flex:1;min-width:0;display:flex;flex-direction:row;align-items:baseline;gap:8px}
+.attachName{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:400;line-height:1.4;color:var(--ink)}
+.attachMain small{display:block;flex:none;color:var(--soft);font-size:12px;line-height:1.4;white-space:nowrap}
+.attachDl{display:flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;color:var(--soft);opacity:0;transition:opacity var(--motion-hover) var(--ease-enter)}
+.attachDl svg{width:16px;height:16px}
+.attachRow:hover .attachDl,.attachRow:focus-within .attachDl{opacity:1;color:var(--muted)}
+#attachments .attachRow>button.attachDel{display:flex;align-items:center;justify-content:center;width:34px;min-width:34px;min-height:0;padding:0;flex:none;border-radius:6px;color:var(--soft);opacity:0;transition:opacity var(--motion-hover) var(--ease-enter),background-color var(--motion-hover) var(--ease-enter),color var(--motion-hover) var(--ease-enter)}
 #attachments .attachRow:hover>button.attachDel,#attachments .attachRow:focus-within>button.attachDel{opacity:1}
 #attachments .attachRow>button.attachDel:hover{background:var(--hover);color:#dc5854}
-.attachDel svg{width:16px;height:16px}
-.attachProgress{position:absolute;left:12px;right:12px;bottom:5px;height:3px;border-radius:2px;background:var(--line);overflow:hidden}
+.attachDel svg{width:15px;height:15px}
+.attachProgress{position:absolute;left:8px;right:8px;bottom:3px;height:2px;border-radius:2px;background:var(--line);overflow:hidden}
 .attachProgress::after{content:'';display:block;height:100%;width:var(--p,0%);background:var(--focus);transition:width .2s}
-@media(hover:none),(pointer:coarse){#attachments .attachRow>button.attachDel{opacity:1;width:44px;min-width:44px}.attachLink{padding-block:12px}}
+@media(hover:none),(pointer:coarse){#attachments .attachRow>button.attachDel{opacity:1;width:44px;min-width:44px}.attachDl{opacity:1}.attachLink{padding-block:10px}}
