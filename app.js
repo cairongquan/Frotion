@@ -22,8 +22,8 @@ let rev,body,page,editor,timer,dirty=false,busy=false,conflict=false,seq=0
 let detach
 const sample='<h2>一周手记</h2><p>给自己留一点空白，记下这周最值得记住的事情。</p><blockquote><p>好的计划，始于知道什么可以暂时不做。</p></blockquote><h3>今天的三件事</h3><ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>整理上周的阅读笔记</p></li><li data-type="taskItem"><p>写下一个想深入了解的问题</p></li><li data-type="taskItem"><p>傍晚去河边散步</p></li></ul><hr><h3>随手记</h3><p>选中文字，用浮动工具栏调整<strong>粗细</strong>、<em>斜体</em>或添加链接。</p>'
 const api=(method='GET')=>fetch('/api',{method,headers:{'Content-Type':'application/json','X-Folio-Format':'2'},body:method==='PUT'?JSON.stringify({rev,body}):undefined})
-function change(){
- if(page&&!library)page.edited=Date.now()
+function change(target=page){
+ if(target&&(!library||target!==page))target.edited=Date.now()
  dirty=true;seq++;clearTimeout(timer)
  if(conflict)return
  if(status.textContent!=='待保存')status.textContent='待保存'

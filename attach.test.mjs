@@ -3,10 +3,15 @@ import {syncAttachments,initAttachments} from './attach.js'
 const A='a'.repeat(32),B='b'.repeat(32)
 let page
 initAttachments({page:()=>page,editor:()=>null,change:()=>{}})
-const ed=refs=>({isDestroyed:false,state:{doc:{descendants(fn){for(const aid of refs)fn({type:{name:'attachRef'},attrs:{aid}},0)}}}})
+const ed=refs=>({isDestroyed:false,state:{doc:{descendants(fn){for(const aid of refs)fn({type:{name:'pdfBlock'},attrs:{aid}},0)}}}})
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
-// 单引用删除 -> 列表移除
-page={attachments:[{id:A,name:'a.txt'},{id:B,name:'b.txt'}]}
+// Ordinary files require no references and never participate in embedded media cleanup.
+page={attachments:[{id:A,name:'a.txt'},{id:B,name:'b.zip'}]}
+syncAttachments(ed([]),page,5)
+await sleep(15)
+assert.deepEqual(page.attachments.map(a=>a.id),[A,B])
+// Embedded PDF references still follow deletion and undo.
+page={attachments:[{id:A,name:'a.pdf',kind:'pdf'},{id:B,name:'b.pdf',kind:'pdf'}]}
 syncAttachments(ed([B]),page,50)
 assert.deepEqual(page.attachments.map(x=>x.id),[B],'single ref deleted removes from list')
 // 宽限期内撤销恢复 -> 原位回来
@@ -21,7 +26,7 @@ await sleep(60)
 syncAttachments(ed([A,B]),page,30)
 assert.deepEqual(page.attachments.map(x=>x.id),[B],'after grace, no restore')
 // 上传中条目不误杀
-page={attachments:[{id:'uploading-x',name:'u',uploading:0.5},{id:B,name:'b'}]}
+page={attachments:[{id:'uploading-x',name:'u',uploading:0.5},{id:B,name:'b.pdf',kind:'pdf'}]}
 syncAttachments(ed([]),page,30)
 assert.deepEqual(page.attachments.map(x=>x.id),['uploading-x'],'uploading kept, orphan removed')
 console.log('attach sync tests ok')

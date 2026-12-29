@@ -244,13 +244,9 @@ export function parseMarkdown(source,filename=''){
 const esc=s=>String(s??'').replace(/([\\`*_[\]])/g,'\\$1')
 export function exportMarkdown(page,pages=[]){
  const titleOf=id=>pages.find(p=>p.id===id)?.title||'无标题'
- const attachOf=aid=>(page.attachments||[]).find(a=>a.id===aid)
  function inline(nodes=[]){
   return nodes.map(n=>{
-   if(n.type==='attachRef'){
-    const a=attachOf(n.attrs?.aid)
-    return a?'['+esc(a.name||'附件')+'](/attachments/'+a.id+')':'[失效附件]'
-   }
+   if(n.type==='attachRef')return ''
    if(n.type==='pageLink')return '[['+titleOf(n.attrs?.target)+']]'
    if(n.type==='inlineMath')return '$'+(n.attrs?.tex||'')+'$'
    if(n.type==='dateMention')return '@'+(n.attrs?.date||'')

@@ -574,10 +574,6 @@ footer #help{width:32px;min-width:32px;min-height:32px;justify-content:center;pa
 #workspaceMenu[aria-expanded=true],#help[aria-expanded=true]{background:var(--hover);color:var(--ink)}
 
 /* attachments */
-.attachRef{display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;vertical-align:baseline;font-size:.8em;font-weight:500;line-height:1.5;color:var(--muted);background:var(--hover);cursor:pointer;padding:0 6px;margin:0 1px;white-space:nowrap;border-radius:4px;transition:background-color var(--motion-hover) var(--ease-enter),color var(--motion-hover) var(--ease-enter)}
-.attachRef:hover{background:var(--selection);color:var(--ink)}
-.attachRef.missing{color:var(--soft);cursor:default;background:none}
-.attachRef.missing:hover{background:none;color:var(--soft)}
 body #attachments{position:static;margin:40px 0 0;padding:0;border:0;box-shadow:none;background:none;border-radius:0;display:flex;flex-direction:column;gap:2px;animation:none}
 #attachments[hidden]{display:none}
 #attachments h3{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:0 0 4px;padding:0 8px;color:var(--soft);letter-spacing:.02em;line-height:1.4}
@@ -722,7 +718,6 @@ body.dark code{background:#2f2f2f;color:#ff8f87}
 li[data-checked=true]>div{color:var(--soft)}
 input[type=checkbox]{accent-color:#2383e2;border-radius:3px}
 /* 角标/日期/行内公式：单行截断，绝不折行撑高行 */
-.attachRef{white-space:nowrap!important;overflow-wrap:normal;word-break:keep-all;text-overflow:ellipsis;vertical-align:baseline;line-height:1.4;max-width:min(240px,70vw)}
 .dateMention{line-height:1.4;vertical-align:baseline}
 .inlineMath{white-space:nowrap;vertical-align:baseline}
 /* 选中块：淡蓝底而非粗描边大框 */

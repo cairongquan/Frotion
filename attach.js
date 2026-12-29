@@ -5,9 +5,6 @@ export const validAttach=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)
 let ctx=null
 export function initAttachments(c){ctx=c}
 const list=()=>{const p=ctx.page();if(!Array.isArray(p.attachments))p.attachments=[];return p.attachments}
-const visible=()=>list().filter(a=>!a.kind)
-export function attachIndex(aid){const i=visible().findIndex(a=>a.id===aid);return i<0?null:i+1}
-export function attachLabel(el,aid){const items=(ctx?.page()?.attachments||[]).filter(a=>!a.kind);const i=items.findIndex(a=>a.id===aid);if(i<0){el.textContent='[失效]';el.classList.add('missing');el.title='附件已删除';return}const name=items[i].name||'未命名文件';el.textContent='['+(i+1)+'] '+name;el.classList.remove('missing');el.title=name+'，点击定位附件'}
 export const fmtSize=n=>{if(n<1024)return n+' B';const u=['KB','MB','GB','TB'];let i=-1;do{n/=1024;i++}while(n>=1024&&i<3);return n.toFixed(n>=100?0:1)+' '+u[i]}
 function iconFor(name,mime=''){
  const ext=(name.split('.').pop()||'').toLowerCase()
@@ -34,30 +31,25 @@ export function uploadAttachmentFile(file,onProgress){
   xhr.send(file)
  })
 }
-export async function insertAttachments(ed,files,pos){
+// Progress is transient: do not persist placeholders while an autosave runs.
+const uploading=new WeakMap()
+export async function insertAttachments(ed,files){
  if(!files?.length||ed.isDestroyed)return
- let at=pos??ed.state.selection.from
- const track=({transaction})=>{at=transaction.mapping.map(at)}
- ed.on('transaction',track)
  const page=ctx.page()
- try{
-  for(const file of files){
-   const temp={id:'uploading-'+Math.random().toString(36).slice(2),name:file.name,size:file.size,mime:file.type||'',uploading:0}
-   list().push(temp);renderAttachments()
-   try{
-    const meta=await uploadAttachmentFile(file,r=>{temp.uploading=r;renderAttachments()})
-    const i=list().indexOf(temp);if(i<0)continue
-    list()[i]={id:meta.id,name:meta.name,size:meta.size,mime:meta.mime}
-    if(page===ctx.page()&&!ed.isDestroyed){
-     ed.chain().focus().insertContentAt(at,{type:'attachRef',attrs:{aid:meta.id}}).run();at++
-    }
-   }catch(e){
-    const i=list().indexOf(temp);if(i>=0)list().splice(i,1)
-    alert(e.message)
-   }
-   renderAttachments();ctx.change()
-  }
- }finally{ed.off('transaction',track);renderAttachments()}
+ if(!uploading.has(page))uploading.set(page,[])
+ const queue=uploading.get(page)
+ const refresh=()=>{if(ctx.page()===page)renderAttachments()}
+ for(const file of files){
+  const temp={id:'uploading-'+Math.random().toString(36).slice(2),name:file.name,size:file.size,mime:file.type||'',uploading:0}
+  queue.push(temp);refresh()
+  try{
+   const meta=await uploadAttachmentFile(file,r=>{temp.uploading=r;refresh()})
+   if(!Array.isArray(page.attachments))page.attachments=[]
+   page.attachments.push({id:meta.id,name:meta.name,size:meta.size,mime:meta.mime})
+   ctx.change(page)
+  }catch(e){alert(e.message)}
+  finally{queue.splice(queue.indexOf(temp),1);refresh()}
+ }
 }
 export function registerAttachment(entry){list().push(entry);renderAttachments();ctx.change()}
 export function replaceAttachment(temp,entry){
@@ -69,36 +61,19 @@ export function chooseAttachments(ed){
  const f=make('input');f.type='file';f.multiple=true
  f.onchange=()=>insertAttachments(ed,[...f.files]);f.click()
 }
+// Legacy documents can still contain citations. Preserve their JSON for round trips.
 export const AttachRef=Node.create({
- name:'attachRef',group:'inline',inline:true,atom:true,selectable:true,
+ name:'attachRef',group:'inline',inline:true,atom:true,selectable:false,
  addAttributes:()=>({aid:{default:''}}),
- parseHTML:()=>[{tag:'sup[data-attach]',getAttrs:e=>validAttach(e.dataset.attach)?{aid:e.dataset.attach}:false}],
- renderHTML:({node})=>['sup',{'data-attach':node.attrs.aid,class:'attachRef'},'[附件]'],
- addNodeView(){
-  return ({node})=>{
-   let current=node
-   const dom=make('sup');dom.className='attachRef';dom.contentEditable='false'
-   const draw=()=>attachLabel(dom,current.attrs.aid)
-   dom.onclick=e=>{e.preventDefault();e.stopPropagation();focusAttachment(current.attrs.aid)}
-   draw();dom.dataset.aid=current.attrs.aid
-   return {dom,update(next){if(next.type!==current.type)return false;current=next;dom.dataset.aid=current.attrs.aid;draw();return true},stopEvent:()=>true,ignoreMutation:()=>true}
-  }
- }
+ renderHTML:({node})=>['span',{'data-attach':node.attrs.aid,hidden:'','aria-hidden':'true'}],
+ renderText:()=>''
 })
-export function focusAttachment(aid){
- renderAttachments()
- const el=document.querySelector('#attachments [data-aid="'+aid+'"]')
- if(!el)return
- el.scrollIntoView({behavior:'smooth',block:'center'})
- el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')
-}
-// 正文删角标 -> 底部列表同步删。列表立即移除，服务端文件延迟删除：
-// 宽限期内撤销/剪切粘贴把角标带回来，附件原位恢复；过期才真删文件。
+// Only embedded media follow block deletion and its undo grace period.
 const pending=new Map(),gone=new Set()
 export function syncAttachments(ed,page,graceMs=60000){
  if(!ed||ed.isDestroyed||!page||!Array.isArray(page.attachments))return
  const refs=new Set()
- ed.state.doc.descendants(node=>{if(['attachRef','videoBlock','audioBlock','pdfBlock'].includes(node.type.name)&&validAttach(node.attrs.aid))refs.add(node.attrs.aid)})
+ ed.state.doc.descendants(node=>{if(['videoBlock','audioBlock','pdfBlock'].includes(node.type.name)&&validAttach(node.attrs.aid))refs.add(node.attrs.aid)})
  let changed=false
  for(const aid of refs){
   const p=pending.get(aid)
@@ -109,7 +84,7 @@ export function syncAttachments(ed,page,graceMs=60000){
  }
  for(let i=page.attachments.length-1;i>=0;i--){
   const a=page.attachments[i]
-  if(!validAttach(a.id)||a.uploading!==undefined||refs.has(a.id))continue
+  if(!['audio','video','pdf'].includes(a.kind)||!validAttach(a.id)||a.uploading!==undefined||refs.has(a.id))continue
   page.attachments.splice(i,1);changed=true
   if(gone.has(a.id)||pending.has(a.id))continue
   const timer=setTimeout(()=>{
@@ -122,7 +97,7 @@ export function syncAttachments(ed,page,graceMs=60000){
  return changed
 }
 function removeAttachment(a){
- if(!confirm('删除附件「'+a.name+'」？正文中的角标引用也会移除。'))return
+ if(!confirm('删除附件「'+a.name+'」？'))return
  gone.add(a.id)
  const p=pending.get(a.id);if(p){clearTimeout(p.timer);pending.delete(a.id)}
  const ed=ctx.editor()
@@ -139,7 +114,7 @@ function removeAttachment(a){
 }
 export function renderAttachments(){
  const box=$('#attachments');if(!box||!ctx)return
- const items=(ctx.page()?.attachments||[]).filter(a=>!a.kind)
+ const items=(ctx.page()?.attachments||[]).filter(a=>!a.kind).concat(uploading.get(ctx.page())||[])
  box.hidden=!items.length
  box.replaceChildren()
  if(!items.length)return
@@ -167,8 +142,6 @@ export function renderAttachments(){
   }
   box.append(row)
  })
- // renumber inline citations
- document.querySelectorAll('.attachRef').forEach(el=>attachLabel(el,el.dataset.aid))
 }
 export function attachProps(getEditor){
  return {
@@ -182,7 +155,7 @@ export function attachProps(getEditor){
    const nonImage=files.filter(f=>!f.type.startsWith('image/'))
    if(!nonImage.length&&files.length<=1)return false
    event.preventDefault()
-   insertAttachments(getEditor(),files,view.posAtCoords({left:event.clientX,top:event.clientY})?.pos)
+   insertAttachments(getEditor(),files)
    return true
   }
  }
