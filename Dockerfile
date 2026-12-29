@@ -14,6 +14,7 @@ COPY --from=build /app/public/app.js ./public/
 COPY server.py .
 COPY asr ./asr
 RUN mkdir /app/data && chown 10001 /app/data
+RUN chmod -R a+rX /app/public /app/asr 2>/dev/null || chmod -R a+rX /app/public
 USER 10001
 ENV BIND=0.0.0.0
 CMD ["python","server.py"]
