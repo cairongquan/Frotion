@@ -2,12 +2,14 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-COPY scenes.js bookmark.js grid.js snippet.js pages.js media.js blocks.js build.mjs app.js picker.js writing.js markdown.js attach.js .
+COPY scenes.js bookmark.js grid.js snippet.js pages.js media.js blocks.js build.mjs app.js picker.js writing.js markdown.js attach.js notion.js .
 RUN npm run build
 FROM python:3.13-alpine
 WORKDIR /app
-COPY public/index.html public/style.css ./public/
+COPY public/index.html public/style.css public/manifest.webmanifest public/sw.js ./public/
+COPY public/icons ./public/icons
 COPY public/covers ./public/covers
+COPY public/katex ./public/katex
 COPY --from=build /app/public/app.js ./public/
 COPY server.py .
 RUN mkdir /app/data && chown 10001 /app/data

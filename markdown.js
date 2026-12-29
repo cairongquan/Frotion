@@ -239,3 +239,84 @@ export function parseMarkdown(source,filename=''){
  if(!content.length)content=[para()]
  return {title,doc:{type:'doc',content},images}
 }
+
+/* ---------- ProseMirror JSON -> Markdown 导出 ---------- */
+const esc=s=>String(s??'').replace(/([\\`*_[\]])/g,'\\$1')
+export function exportMarkdown(page,pages=[]){
+ const titleOf=id=>pages.find(p=>p.id===id)?.title||'无标题'
+ const attachOf=aid=>(page.attachments||[]).find(a=>a.id===aid)
+ function inline(nodes=[]){
+  return nodes.map(n=>{
+   if(n.type==='attachRef'){
+    const a=attachOf(n.attrs?.aid)
+    return a?'['+esc(a.name||'附件')+'](/attachments/'+a.id+')':'[失效附件]'
+   }
+   if(n.type==='pageLink')return '[['+titleOf(n.attrs?.target)+']]'
+   if(n.type==='inlineMath')return '$'+(n.attrs?.tex||'')+'$'
+   if(n.type==='dateMention')return '@'+(n.attrs?.date||'')
+   if(n.type==='hardBreak')return '  \n'
+   let t=n.text||''
+   const marks=n.marks||[]
+   if(marks.some(m=>m.type==='code'))return '`'+t.replace(/`/g,'\\`')+'`'
+   t=esc(t)
+   if(marks.some(m=>m.type==='bold'))t='**'+t+'**'
+   if(marks.some(m=>m.type==='italic'))t='*'+t+'*'
+   if(marks.some(m=>m.type==='strike'))t='~~'+t+'~~'
+   if(marks.some(m=>m.type==='highlight'))t='=='+t+'=='
+   if(marks.some(m=>m.type==='underline'))t='<u>'+t+'</u>'
+   if(marks.some(m=>m.type==='superscript'))t='<sup>'+t+'</sup>'
+   if(marks.some(m=>m.type==='subscript'))t='<sub>'+t+'</sub>'
+   const link=marks.find(m=>m.type==='link')
+   if(link)t='['+t+']('+link.attrs.href+')'
+   return t
+  }).join('')
+ }
+ function blocks(nodes=[],depth=0){
+  const out=[]
+  for(const n of nodes){
+   const a=n.attrs||{}
+   switch(n.type){
+    case 'heading':out.push('#'.repeat(a.level||1)+' '+inline(n.content));break
+    case 'paragraph':out.push(inline(n.content));break
+    case 'blockquote':out.push(blocks(n.content,depth).split('\n').map(l=>'> '+l).join('\n'));break
+    case 'horizontalRule':out.push('---');break
+    case 'codeBlock':out.push('```'+(a.language||'')+'\n'+(n.content?.map(c=>c.text).join('')||'')+'\n```');break
+    case 'bulletList':case 'orderedList':case 'taskList':
+     (n.content||[]).forEach((li,i)=>{
+      const marker=n.type==='orderedList'?(i+(a.start||1))+'. ':n.type==='taskList'?'- ['+(li.attrs?.checked?'x':' ')+'] ':'- '
+      const inner=blocks(li.content,depth+1).split('\n\n')
+      out.push(marker+inner[0]+(inner.length>1?'\n'+inner.slice(1).join('\n\n').split('\n').map(l=>'  '+l).join('\n'):''))
+     });break
+    case 'table':{
+     const rows=(n.content||[]).map(r=>(r.content||[]).map(c=>inline(c.content?.[0]?.content).replace(/\|/g,'\\|')))
+     if(rows.length){
+      out.push('| '+rows[0].join(' | ')+' |')
+      out.push('| '+rows[0].map(()=>'---').join(' | ')+' |')
+      rows.slice(1).forEach(r=>out.push('| '+r.join(' | ')+' |'))
+     }
+     break}
+    case 'picture':out.push('!['+esc(a.caption||'图片')+']('+(a.id?'/media/'+a.id:'')+')');break
+    case 'bookmark':out.push('['+esc(a.title||a.href||'书签')+']('+(a.href||'')+')');break
+    case 'videoBlock':case 'audioBlock':case 'pdfBlock':
+     out.push('['+esc(a.name||a.src||'媒体')+']('+(a.aid?'/attachments/'+a.aid:a.src||'')+')');break
+    case 'mathBlock':out.push('$$\n'+(a.tex||'')+'\n$$');break
+    case 'toc':out.push('[TOC]');break
+    case 'pageJump':out.push('[['+titleOf(a.target)+']]');break
+    case 'callout':out.push('> '+(a.icon||'💡')+' '+blocks(n.content,depth).replace(/\n/g,'\n> '));break
+    case 'toggleHeading':out.push(blocks(n.content,depth));break
+    case 'details':{
+     const summary=n.content?.find(c=>c.type==='detailsSummary')
+     const content=n.content?.find(c=>c.type==='detailsContent')
+     out.push('<details>\n<summary>'+inline(summary?.content)+'</summary>\n\n'+blocks(content?.content,depth)+'\n\n</details>')
+     break}
+    case 'split':case 'column':out.push(blocks(n.content,depth));break
+    default:if(n.content)out.push(blocks(n.content,depth))
+   }
+  }
+  return out.filter(x=>x!==undefined&&x!=='').join('\n\n')
+ }
+ let md='# '+(page.title||'无标题')+'\n\n'+blocks(page.doc?.content||[])
+ const files=(page.attachments||[]).filter(x=>!x.kind&&/^[a-f0-9]{32}$/.test(x.id))
+ if(files.length)md+='\n\n## 附件\n\n'+files.map((f,i)=>(i+1)+'. ['+esc(f.name||'附件')+'](/attachments/'+f.id+')').join('\n')
+ return md.trim()+'\n'
+}

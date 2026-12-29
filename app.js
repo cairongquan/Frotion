@@ -3,7 +3,8 @@ import {tables,insertTable} from './grid.js'
 import {Code as Snippet} from './snippet.js'
 import {tree,expand,normalize,uid,pageLink,pageJump,choosePage} from './pages.js'
 import {Picture,mediaProps,coverControls,exportData,restoreMedia,imagePanel,upload} from './media.js'
-import {parseMarkdown} from './markdown.js'
+import {parseMarkdown,exportMarkdown} from './markdown.js'
+import {TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,setAlign} from './notion.js'
 import {AttachRef,initAttachments,renderAttachments,chooseAttachments,attachProps,syncAttachments} from './attach.js'
 import {Column,Split} from './blocks.js'
 import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon} from "lucide"
@@ -14,7 +15,7 @@ import StarterKit from '@tiptap/starter-kit'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
-import {createElement,Upload,FileUp,Search,SquarePen,Download,PanelLeft,Star,Ellipsis,CircleHelp,Bold,Italic,Underline,Strikethrough,Heading1,Heading2,Heading3,List,ListOrdered,ListTodo,Quote,Code,SquareCode,Minus,Undo2,Redo2,Type,Link} from 'lucide'
+import {createElement,Upload,FileUp,Search,SquarePen,Download,PanelLeft,Star,Ellipsis,CircleHelp,Bold,Italic,Underline,Strikethrough,Heading1,Heading2,Heading3,List,ListOrdered,ListTodo,Quote,Code,SquareCode,Minus,Undo2,Redo2,Type,Link,Superscript as SupIcon,Subscript as SubIcon,AlignLeft,AlignCenter,AlignRight} from 'lucide'
 const $=s=>document.querySelector(s), el=t=>document.createElement(t)
 const title=$('#title'),status=$('#save'),search=el('input')
 let rev,body,page,editor,timer,dirty=false,busy=false,conflict=false,seq=0
@@ -45,8 +46,8 @@ async function save(){
 }
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
 document.onvisibilitychange=()=>{if(document.hidden)save()}
-function download(name,text){
- const a=el('a');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+function download(name,text,type='text/plain'){
+ const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 function bind(id,icon,fn){const b=$(id);b.prepend(createElement(icon));b.onclick=fn;b.ariaLabel=b.title||b.textContent}
 let titleFrame,animation
@@ -130,11 +131,15 @@ function nav(){
  $('#home').classList.toggle('active',library)
  if(library){$('#crumb').textContent='';return}
  const name=el('span');name.textContent=label(page)
- $('#crumb').replaceChildren(page.icon?glyph(page.icon):createElement(FileText),name)
- const parent=body.pages.find(p=>p.id===page.parent)
- if(parent){
-  const up=el('button');up.textContent=label(parent)+'  /';up.onclick=()=>openPage(parent);$('#crumb').prepend(up)
+ const crumb=$('#crumb');crumb.replaceChildren()
+ const chain=[];const seen=new Set([page.id])
+ for(let a=body.pages.find(p=>p.id===page.parent);a&&!seen.has(a.id);a=body.pages.find(p=>p.id===a.parent)){chain.unshift(a);seen.add(a.id)}
+ for(const a of chain){
+  const up=el('button');up.className='crumbUp';up.textContent=label(a);up.title=label(a)
+  up.onclick=()=>openPage(a);const sep=el('span');sep.className='crumbSep';sep.textContent='/';crumb.append(up,sep)
  }
+ crumb.append(page.icon?glyph(page.icon):createElement(FileText),name)
+ const parent=body.pages.find(p=>p.id===page.parent)
  $('#promote').hidden=!parent
  const symbol=$('#symbol')
  if(symbol.dataset.last!==page.icon){
@@ -168,11 +173,29 @@ function renderRows(){
   empty.append(action);rows.append(empty)
  }
 }
+function renderBacklinks(){
+ const box=$('#backlinks');if(!box||!page||library){if(box)box.hidden=true;return}
+ const refs=[]
+ const walk=(n,found)=>{if(!n||found)return found
+  if((n.type==='pageLink'||n.type==='pageJump')&&n.attrs?.target===page.id)return true
+  return (n.content||[]).some(c=>walk(c,false))}
+ for(const p of live())if(p!==page&&walk(p.doc,false))refs.push(p)
+ box.hidden=!refs.length;box.replaceChildren()
+ if(!refs.length)return
+ const h=el('h3');h.textContent='反向链接 · '+refs.length;box.append(h)
+ for(const p of refs){
+  const b=el('button');b.className='backlinkRow'
+  const icon=el('i');icon.append(p.icon?glyph(p.icon):createElement(FileText))
+  const name=el('span');name.textContent=label(p);b.append(icon,name)
+  b.onclick=()=>openPage(p);box.append(b)
+ }
+}
+let backlinkTimer
 function view(isHome){
  library=isHome
  $('#library').hidden=!library
  for(const id of ['scroll','star','more'])$('#'+id).hidden=library
- if(library)$('#attachments').hidden=true
+ if(library){$('#attachments').hidden=true;$('#backlinks').hidden=true}
  $('#options').hidden=$('#icons').hidden=true
  document.body.classList.remove('open')
 }
@@ -242,20 +265,22 @@ function openPage(p){
  detach?.();editor?.destroy();page=p;title.value=p.title;layout();nav()
  document.body.classList.remove('open')
  $('#scroll').scrollTop=0
- editor=new Editor({element:$('#edit'),editorProps:(()=>{const mp=mediaProps(()=>editor),ap=attachProps(()=>editor);return{...mp,handlePaste:(v,e)=>ap.handlePaste(v,e)||mp.handlePaste(v,e),handleDrop:(v,e)=>ap.handleDrop(v,e)||mp.handleDrop(v,e),attributes:{spellcheck:'false'}}})(),extensions:[...tables,AttachRef,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
- onUpdate:({editor})=>{p.doc=editor.getJSON();syncAttachments(editor,p);change()}})
- $('#icons').hidden=true; p.doc=editor.getJSON();resize();renderAttachments();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
+ editor=new Editor({element:$('#edit'),editorProps:(()=>{const mp=mediaProps(()=>editor),ap=attachProps(()=>editor);return{...mp,handlePaste:(v,e)=>ap.handlePaste(v,e)||mp.handlePaste(v,e),handleDrop:(v,e)=>ap.handleDrop(v,e)||mp.handleDrop(v,e),attributes:{spellcheck:'false'}}})(),extensions:[...tables,AttachRef,TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
+ onUpdate:({editor})=>{p.doc=editor.getJSON();syncAttachments(editor,p);change();clearTimeout(backlinkTimer);backlinkTimer=setTimeout(renderBacklinks,800)}})
+ $('#icons').hidden=true; p.doc=editor.getJSON();resize();renderAttachments();renderBacklinks();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
 }
 const buttons=[]
 for(const [label,icon,cmd,n,args] of [
  ['正文',Type,'setParagraph','paragraph'],...[Heading1,Heading2,Heading3].map((ic,i)=>['标题 '+(i+1),ic,'toggleHeading','heading',{level:i+1}]),
  ['加粗',Bold,'toggleBold','bold'],['斜体',Italic,'toggleItalic','italic'],['下划线',Underline,'toggleUnderline','underline'],['删除线',Strikethrough,'toggleStrike','strike'],
  ['链接',Link,'link','link'],['待办',ListTodo,'toggleTaskList','taskList'],['项目列表',List,'toggleBulletList','bulletList'],['编号列表',ListOrdered,'toggleOrderedList','orderedList'],
- ['引用',Quote,'toggleBlockquote','blockquote'],['行内代码',Code,'toggleCode','code'],['代码块',SquareCode,'toggleCodeBlock','codeBlock'],['分隔线',Minus,'setHorizontalRule'],['撤销',Undo2,'undo'],['重做',Redo2,'redo']
+ ['上标',SupIcon,'sup','superscript'],['下标',SubIcon,'sub','subscript'],['左对齐',AlignLeft,'alignLeft'],['居中',AlignCenter,'alignCenter'],['右对齐',AlignRight,'alignRight'],['引用',Quote,'toggleBlockquote','blockquote'],['行内代码',Code,'toggleCode','code'],['代码块',SquareCode,'toggleCodeBlock','codeBlock'],['分隔线',Minus,'setHorizontalRule'],['撤销',Undo2,'undo'],['重做',Redo2,'redo']
 ]){
  const b=el('button');b.title=b.ariaLabel=label;b.append(createElement(icon))
  b.onmousedown=e=>e.preventDefault()
  b.onclick=()=>{
+  if(cmd==='sup'||cmd==='sub')return editor.chain().focus().toggleMark(cmd==='sup'?'superscript':'subscript').run()
+  if(cmd.startsWith('align'))return setAlign(editor,cmd.slice(5).toLowerCase())
   let chain=editor.chain().focus()
   if(cmd!=='link')return chain[cmd](args).run()
   const href=prompt('链接地址（清空即移除）',editor.getAttributes('link').href||'https://')
@@ -296,7 +321,7 @@ for(const [id,panel] of [['more','options'],['find','search'],['symbol','icons']
 }
 for(const b of document.querySelectorAll('[data-font]'))b.onclick=()=>{page.font=b.dataset.font;layout();change()}
 for(const key of ['wide','tiny','cover'])$('#'+key).onclick=()=>{page[key]=!page[key];layout();change()}
-$('#md').onclick=()=>download('note.txt',page.title+'\n\n'+editor.getText())
+$('#md').onclick=()=>download((page.title||'无标题')+'.md',exportMarkdown({...page,doc:editor.getJSON()},live()),'text/markdown')
 title.oninput=()=>{
  page.title=title.value
  cancelAnimationFrame(titleFrame);titleFrame=requestAnimationFrame(resize)

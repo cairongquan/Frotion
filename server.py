@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Cache-Control',cache)
-        self.send_header('Content-Security-Policy',"default-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; connect-src 'self' https:; img-src 'self' data: blob: https:; media-src 'self' https: blob:; frame-src 'self' https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         if raw is compressed: self.send_header('Content-Encoding','gzip')
         self.end_headers()
         self.wfile.write(raw)
@@ -195,24 +195,54 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200,dict(id=key))
 
     def do_GET(self):
-        m=re.fullmatch(r'/attachments/([a-f0-9]{32})',self.path)
+        m=re.fullmatch(r'/attachments/([a-f0-9]{32})(\?inline=1)?',self.path)
         if m:
             with closing(sqlite3.connect(db)) as c:
-                row=c.execute('SELECT name,size FROM attachments WHERE id=?',(m.group(1),)).fetchone()
+                row=c.execute('SELECT name,size,mime FROM attachments WHERE id=?',(m.group(1),)).fetchone()
             path=attach_dir/m.group(1)
             if not row or not path.is_file(): return self.send(404,None)
-            name,size=row
-            self.send_response(200)
-            self.send_header('Content-Type','application/octet-stream')
-            self.send_header('Content-Length',str(size))
-            self.send_header('Content-Disposition',"attachment; filename*=UTF-8''"+quote(name))
+            name,size,mime=row
+            inline=bool(m.group(2))
+            safe={'video/mp4','video/webm','video/quicktime','video/x-m4v','audio/mpeg','audio/mp4','audio/wav','audio/x-wav','audio/ogg','audio/flac','audio/aac','application/pdf','image/png','image/jpeg','image/gif','image/webp'}
+            ext_mime={'.mp4':'video/mp4','.m4v':'video/x-m4v','.mov':'video/quicktime','.webm':'video/webm','.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac','.aac':'audio/aac','.pdf':'application/pdf'}
+            if inline and mime not in safe:
+                mime=ext_mime.get(os.path.splitext(name)[1].lower(),'application/octet-stream')
+                if mime=='application/octet-stream': inline=False
+            start,end=0,size-1
+            rng=re.fullmatch(r'bytes=(\d*)-(\d*)',self.headers.get('Range',''))
+            partial=bool(inline and rng and (rng.group(1) or rng.group(2)))
+            if partial:
+                if rng.group(1): start=int(rng.group(1))
+                if rng.group(2): end=min(int(rng.group(2)),size-1)
+                if not rng.group(1): start=max(0,size-int(rng.group(2)))
+                if start>end or start>=size:
+                    self.send_response(416)
+                    self.send_header('Content-Range',f'bytes */{size}')
+                    self.end_headers();return
+            length=max(0,end-start+1) if size else 0
+            self.send_response(206 if partial else 200)
+            self.send_header('Content-Type',mime if inline else 'application/octet-stream')
+            self.send_header('Content-Length',str(length))
+            self.send_header('Content-Disposition',("inline" if inline else "attachment")+"; filename*=UTF-8''"+quote(name))
+            self.send_header('Accept-Ranges','bytes')
+            if partial: self.send_header('Content-Range',f'bytes {start}-{end}/{size}')
             self.send_header('X-Content-Type-Options','nosniff')
             self.send_header('Cache-Control','no-store')
             self.send_header('Content-Security-Policy',"default-src 'none'; sandbox")
             self.end_headers()
             with open(path,'rb') as f:
-                shutil.copyfileobj(f,self.wfile,262144)
+                f.seek(start); remaining=length
+                while remaining>0:
+                    chunk=f.read(min(262144,remaining))
+                    if not chunk: break
+                    self.wfile.write(chunk); remaining-=len(chunk)
             return
+        km=re.fullmatch(r'/katex/(katex\.min\.css|fonts/[A-Za-z0-9_.-]+\.(woff2|woff|ttf))',self.path)
+        if km:
+            target=root/'public'/'katex'/km.group(1)
+            if not target.is_file(): return self.send(404,None)
+            mime='text/css' if km.group(1).endswith('.css') else 'font/'+km.group(2)
+            return self.send(200,target.read_bytes(),mime,'public, max-age=604800, immutable')
         if re.fullmatch('/media/[a-f0-9]{64}',self.path):
             with closing(sqlite3.connect(db)) as c:
                 row=c.execute('SELECT data,mime FROM media WHERE id=?',(self.path[7:],)).fetchone()
@@ -220,8 +250,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,*row)
         if re.fullmatch(r'/covers/(cover|thumb)-(0[1-9]|[1-9][0-9]|100)\.jpg',self.path):
             return self.send(200,(root/'public'/self.path[1:]).read_bytes(),'image/jpeg','public, max-age=604800, immutable')
-        if self.path=='/favicon.ico': return self.send(204,b'')
-        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
+        if self.path=='/favicon.ico':
+            icon=root/'public'/'icons'/'icon-192.png'
+            return self.send(200,icon.read_bytes(),'image/png','public, max-age=604800') if icon.is_file() else self.send(204,b'')
+        if re.fullmatch(r'/icons/icon-(192|512)\.png',self.path):
+            return self.send(200,(root/'public'/self.path[1:]).read_bytes(),'image/png','public, max-age=604800, immutable')
+        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript')}
         if self.path in files:
             name,mime=files[self.path]
             if name=='app.js' and 'gzip' in self.headers.get('Accept-Encoding',''):

@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Frotion</title><link rel="stylesheet" href="/style.css">
+<title>Frotion</title><meta name="theme-color" content="#263238"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Frotion"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/katex/katex.min.css">
 <body>
 <p id="error" role="alert" hidden>工作区加载失败，请检查连接后刷新。</p>
 <aside inert>
 <div class="rail"><button id="home">主页</button><button id="workspaceMenu" title="更多" aria-haspopup="menu"></button><button id="theme" title="切换浅色或深色"></button><button id="find" title="搜索页面"></button><button id="new" title="新建页面"></button></div>
 <label id="search" hidden></label><nav></nav>
-<button id="trash">回收站</button><footer><span id="version">Frotion v0.1.0</span><button id="help" title="键盘快捷键" aria-haspopup="dialog"></button></footer>
+<button id="trash">回收站</button><footer><span id="version">Frotion v1.0.1</span><button id="help" title="键盘快捷键" aria-haspopup="dialog"></button></footer>
 <section id="workspaceMenuPanel" role="menu" hidden><button id="restore" role="menuitem">导入工作区</button><input hidden id="file" type="file" accept=".json"><button id="backup" role="menuitem">导出工作区</button><button id="importMd" role="menuitem" title="导入 Markdown 文件为新页面">导入 Markdown</button><input hidden id="mdFile" type="file" accept=".md,.markdown,.txt" multiple></section>
 <section id="shortcuts" role="dialog" aria-label="键盘快捷键" hidden><h2>键盘快捷键</h2><dl>
 <div><dt>Ctrl/⌘ + S</dt><dd>保存</dd></div>
@@ -19,7 +19,7 @@
 <div><dt>Ctrl/⌘ + Alt + 0–3</dt><dd>正文 / 标题 1–3</dd></div>
 <div><dt>Alt + ↑ / ↓</dt><dd>多选块上移 / 下移</dd></div>
 <div><dt>Delete / Backspace</dt><dd>删除多选块</dd></div>
-<div><dt>/</dt><dd>块命令菜单</dd></div>
+<div><dt>Ctrl/⌘ + Shift + = / -</dt><dd>上标 / 下标</dd></div><div><dt>/</dt><dd>块命令菜单</dd></div>
 <div><dt>Esc</dt><dd>关闭菜单 / 取消选择</dd></div>
 </dl></section>
 </aside>
@@ -28,7 +28,7 @@
 <section id="options" hidden><div id="fonts"><button data-font="sans">默认</button><button data-font="serif">衬线</button><button data-font="mono">等宽</button></div>
 <button id="tiny">小字号</button><button id="screen">全屏 · Ctrl+Shift+F</button><button id="wide">全宽显示</button><hr>
 <button id="child">新建子页面</button><button id="promote">移至顶层</button>
-<button id="insertBookmark">添加 Web 书签</button><button id="insertPage">链接到页面</button><button id="insertTable">插入表格</button><button id="insertImage">插入图片</button><button id="insertAttach">插入附件</button><button id="gallery">封面图库</button><button id="uploadCover">上传封面</button><button id="cover">切换封面</button><button id="deletePage">移入回收站</button><button id="md">导出纯文本</button></section>
+<button id="insertBookmark">添加 Web 书签</button><button id="insertPage">链接到页面</button><button id="insertTable">插入表格</button><button id="insertImage">插入图片</button><button id="insertAttach">插入附件</button><button id="gallery">封面图库</button><button id="uploadCover">上传封面</button><button id="cover">切换封面</button><button id="md">导出 Markdown</button><hr><button id="deletePage">移入回收站</button></section>
 <div id="library" hidden>
 <div class="shelf">
 <div class="library-title"><h1>库</h1><button id="create">新页面</button></div>
@@ -50,10 +50,10 @@
 <path filter="url(#grain)" opacity=".16" d="M0 0h1400v250H0z"/></svg></div>
 <article><button id="symbol" title="更换图标"></button><div id="pageActions"><button id="addIcon">添加图标</button><button id="addCover">添加封面</button></div><section id="icons" hidden></section>
 <textarea spellcheck="false" id="title" rows="1" placeholder="无标题" aria-label="页面标题"></textarea>
-<div id="edit"></div><div id="attachments" hidden></div></article></div></main>
+<div id="edit"></div><div id="attachments" hidden></div><div id="backlinks" hidden></div></article></div></main>
 <section id="pageMenu" hidden></section><div id="marquee" hidden></div>
 <section id="batch" hidden><span></span><button data-do="copy">复制</button><button data-do="up">上移</button><button data-do="down">下移</button><button data-do="delete">删除</button></section>
 <div id="tools" hidden></div>
 <section id="blockMenu" hidden></section><section id="slash" hidden></section>
 <div id="handles" hidden></div><div id="guide" hidden></div>
-<script src="/app.js"></script></body></html>
+<script src="/app.js"></script><script>if("serviceWorker" in navigator&&window.isSecureContext){addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}))}</script></body></html>

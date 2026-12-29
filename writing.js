@@ -4,7 +4,8 @@ import {Table2,Bookmark} from 'lucide'
 import {selection,joinColumns,ungroup} from './blocks.js'
 import {imagePanel} from './media.js'
 import {chooseAttachments} from './attach.js'
-import {Paperclip} from 'lucide'
+import {Paperclip,ListTree,Clapperboard,AudioLines,Sigma,Calendar,ChevronRight as ToggleIcon} from 'lucide'
+import {insertToc,insertMedia,insertMath,insertInlineMath,insertToggleHeading,insertDate} from './notion.js'
 import {Image as Photo,FileText,Columns2} from 'lucide'
 import {findEmoji} from './picker.js'
 import {Node} from '@tiptap/core'
@@ -12,10 +13,51 @@ import {Details,DetailsSummary,DetailsContent} from '@tiptap/extension-details'
 import {TextStyle,Color} from '@tiptap/extension-text-style'
 import Highlight from '@tiptap/extension-highlight'
 import {createElement,Copy,Trash2,ArrowUp,ArrowDown,Plus,GripVertical,Lightbulb,ChevronRight,Palette} from 'lucide'
+const CALLOUT_ICONS=['💡','📌','⚠️','✅','🔥','📝','💬','⭐']
+const CALLOUT_COLORS=['gray','yellow','red','green','blue','purple','pink','brown']
 const Callout=Node.create({
  name:'callout',group:'block',content:'paragraph block*',defining:true,
- parseHTML:()=>[{tag:'div[data-callout]'}],
- renderHTML:()=>['div',{'data-callout':''},0]
+ addAttributes:()=>({icon:{default:'💡'},color:{default:'gray'}}),
+ parseHTML:()=>[{tag:'div[data-callout]',getAttrs:e=>({icon:e.dataset.icon||'💡',color:CALLOUT_COLORS.includes(e.dataset.color)?e.dataset.color:'gray'})}],
+ renderHTML:({node})=>['div',{'data-callout':'','data-icon':node.attrs.icon,'data-color':node.attrs.color,class:'callout'},0],
+ addNodeView(){return ({node,editor,getPos})=>{
+  let current=node
+  const dom=document.createElement('div');dom.className='callout'
+  const btn=document.createElement('button');btn.type='button';btn.className='calloutIcon';btn.title=btn.ariaLabel='更换图标与颜色'
+  const body=document.createElement('div');body.className='calloutBody'
+  let panel=null
+  const sync=()=>{dom.dataset.color=current.attrs.color;btn.textContent=current.attrs.icon}
+  const patch=attrs=>{
+   const pos=getPos()
+   if(pos!=null&&editor.state.doc.nodeAt(pos)===current)
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(pos,null,{...current.attrs,...attrs}))
+  }
+  const close=()=>{panel?.remove();panel=null;document.removeEventListener('pointerdown',outside,true)}
+  const outside=e=>{if(panel&&!panel.contains(e.target)&&e.target!==btn)close()}
+  btn.onmousedown=e=>e.preventDefault()
+  btn.onclick=()=>{
+   if(panel)return close()
+   panel=document.createElement('div');panel.className='calloutPanel'
+   const icons=document.createElement('div');icons.className='calloutIcons'
+   for(const icon of CALLOUT_ICONS){
+    const b=document.createElement('button');b.textContent=icon;b.title=b.ariaLabel='图标 '+icon
+    b.classList.toggle('active',current.attrs.icon===icon)
+    b.onclick=()=>{patch({icon});close()}
+    icons.append(b)
+   }
+   const colors=document.createElement('div');colors.className='calloutColors'
+   for(const color of CALLOUT_COLORS){
+    const b=document.createElement('button');b.dataset.color=color;b.title=b.ariaLabel='颜色 '+color
+    b.classList.toggle('active',current.attrs.color===color)
+    b.onclick=()=>{patch({color});close()}
+    colors.append(b)
+   }
+   panel.append(icons,colors);dom.append(panel)
+   document.addEventListener('pointerdown',outside,true)
+  }
+  dom.append(btn,body);sync()
+  return {dom,contentDOM:body,update(next){if(next.type!==current.type)return false;current=next;sync();return true},destroy:close}
+ }}
 })
 export const extensions=[TextStyle,Color,Highlight.configure({multicolor:true}),Details.configure({persist:true}),DetailsSummary,DetailsContent,Callout]
 const $=s=>document.querySelector(s)
@@ -33,12 +75,12 @@ function place(panel,rect,above=false){
  panel.style.top=Math.max(low,Math.min(high-h,flip?rect.top-h-7:rect.bottom+7))+'px'
  panel.style.left=Math.max(6,Math.min(innerWidth-w-6,rect.left-(above?w/3:0)))+'px'
 }
-const hints=['text paragraph','h1 heading','h2 heading','h3 heading','todo task','bullet list','number list','quote','code','divider','callout','toggle','image picture photo','table grid','page link 页面引用 跳转','bookmark web 书签 网页','attachment file 附件 文件 上传']
+const hints=['text paragraph','h1 heading','h2 heading','h3 heading','todo task','bullet list','number list','quote','code','divider','callout','toggle','image picture photo','table grid','page link 页面引用 跳转','bookmark web 书签 网页','attachment file 附件 文件 上传','toc 目录 导航','video 视频 播放','audio 音频 音乐','pdf 文档 预览','math 公式 katex latex','inline-math 行内公式','toggle-h1 折叠标题1','toggle-h2 折叠标题2','toggle-h3 折叠标题3','date 日期 提及']
 export function attach(ed,buttons,pages,linkPage){
  const root=ed.view.dom,tools=$('#tools'),menu=$('#slash'),handles=$('#handles'),guide=$('#guide')
  const abort=new AbortController(),on=(target,type,fn,capture=false)=>target.addEventListener(type,fn,{capture,signal:abort.signal})
  let slash=null,active=0,items=[],dismissed='',frame,drag,block
- const blocks=[...buttons.slice(0,4),...buttons.slice(9,13),buttons[14],buttons[15]].map(([b])=>[b.title,b.firstChild,()=>b.click()])
+ const blocks=[...buttons.slice(0,4),...buttons.slice(9,12),buttons[17],buttons[19],buttons[20]].map(([b])=>[b.title,b.firstChild,()=>b.click()])
  blocks.push(['提示框',createElement(Lightbulb),()=>ed.chain().focus().toggleWrap('callout').run()],
  ['折叠列表',createElement(ChevronRight),()=>ed.chain().focus().setDetails().run()])
  blocks.push(['图片',createElement(Photo),()=>imagePanel(ed)])
@@ -46,6 +88,14 @@ export function attach(ed,buttons,pages,linkPage){
  blocks.push(['链接到页面',createElement(FileText),linkPage])
  blocks.push(['Web 书签',createElement(Bookmark),()=>insertBookmark(ed)])
  blocks.push(['附件',createElement(Paperclip),()=>chooseAttachments(ed)])
+ blocks.push(['目录',createElement(ListTree),()=>insertToc(ed)])
+ blocks.push(['视频',createElement(Clapperboard),()=>insertMedia(ed,'video')])
+ blocks.push(['音频',createElement(AudioLines),()=>insertMedia(ed,'audio')])
+ blocks.push(['PDF',createElement(FileText),()=>insertMedia(ed,'pdf')])
+ blocks.push(['公式块',createElement(Sigma),()=>insertMath(ed)])
+ blocks.push(['行内公式',createElement(Sigma),()=>insertInlineMath(ed)])
+ for(const level of [1,2,3])blocks.push(['折叠标题 '+level,createElement(ToggleIcon),()=>insertToggleHeading(ed,level)])
+ blocks.push(['日期',createElement(Calendar),()=>insertDate(ed)])
  const palette=button(Palette,'文字与背景色'),colors=document.createElement('div')
  colors.className='paints';colors.hidden=true
  tools.append(palette,colors)

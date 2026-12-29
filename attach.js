@@ -5,8 +5,9 @@ export const validAttach=id=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)
 let ctx=null
 export function initAttachments(c){ctx=c}
 const list=()=>{const p=ctx.page();if(!Array.isArray(p.attachments))p.attachments=[];return p.attachments}
-export function attachIndex(aid){const i=(ctx?.page()?.attachments||[]).findIndex(a=>a.id===aid);return i<0?null:i+1}
-export function attachLabel(el,aid){const items=ctx?.page()?.attachments||[];const i=items.findIndex(a=>a.id===aid);if(i<0){el.textContent='[失效]';el.classList.add('missing');el.title='附件已删除';return}const name=items[i].name||'未命名文件';el.textContent='['+(i+1)+'] '+name;el.classList.remove('missing');el.title=name+'，点击定位附件'}
+const visible=()=>list().filter(a=>!a.kind)
+export function attachIndex(aid){const i=visible().findIndex(a=>a.id===aid);return i<0?null:i+1}
+export function attachLabel(el,aid){const items=(ctx?.page()?.attachments||[]).filter(a=>!a.kind);const i=items.findIndex(a=>a.id===aid);if(i<0){el.textContent='[失效]';el.classList.add('missing');el.title='附件已删除';return}const name=items[i].name||'未命名文件';el.textContent='['+(i+1)+'] '+name;el.classList.remove('missing');el.title=name+'，点击定位附件'}
 export const fmtSize=n=>{if(n<1024)return n+' B';const u=['KB','MB','GB','TB'];let i=-1;do{n/=1024;i++}while(n>=1024&&i<3);return n.toFixed(n>=100?0:1)+' '+u[i]}
 function iconFor(name,mime=''){
  const ext=(name.split('.').pop()||'').toLowerCase()
@@ -21,7 +22,7 @@ function iconFor(name,mime=''){
  if(['js','ts','py','java','c','cpp','h','css','html','json','sh','go','rs','php','rb','swift','kt'].includes(ext))return FileCode
  return File
 }
-function uploadOne(file,onProgress){
+export function uploadAttachmentFile(file,onProgress){
  return new Promise((resolve,reject)=>{
   const xhr=new XMLHttpRequest()
   xhr.open('POST','/attachments?name='+encodeURIComponent(file.name))
@@ -44,7 +45,7 @@ export async function insertAttachments(ed,files,pos){
    const temp={id:'uploading-'+Math.random().toString(36).slice(2),name:file.name,size:file.size,mime:file.type||'',uploading:0}
    list().push(temp);renderAttachments()
    try{
-    const meta=await uploadOne(file,r=>{temp.uploading=r;renderAttachments()})
+    const meta=await uploadAttachmentFile(file,r=>{temp.uploading=r;renderAttachments()})
     const i=list().indexOf(temp);if(i<0)continue
     list()[i]={id:meta.id,name:meta.name,size:meta.size,mime:meta.mime}
     if(page===ctx.page()&&!ed.isDestroyed){
@@ -57,6 +58,12 @@ export async function insertAttachments(ed,files,pos){
    renderAttachments();ctx.change()
   }
  }finally{ed.off('transaction',track);renderAttachments()}
+}
+export function registerAttachment(entry){list().push(entry);renderAttachments();ctx.change()}
+export function replaceAttachment(temp,entry){
+ const i=list().indexOf(temp)
+ if(i>=0){if(entry)list()[i]=entry;else list().splice(i,1)}
+ renderAttachments();ctx.change()
 }
 export function chooseAttachments(ed){
  const f=make('input');f.type='file';f.multiple=true
@@ -91,7 +98,7 @@ const pending=new Map(),gone=new Set()
 export function syncAttachments(ed,page,graceMs=60000){
  if(!ed||ed.isDestroyed||!page||!Array.isArray(page.attachments))return
  const refs=new Set()
- ed.state.doc.descendants(node=>{if(node.type.name==='attachRef'&&validAttach(node.attrs.aid))refs.add(node.attrs.aid)})
+ ed.state.doc.descendants(node=>{if(['attachRef','videoBlock','audioBlock','pdfBlock'].includes(node.type.name)&&validAttach(node.attrs.aid))refs.add(node.attrs.aid)})
  let changed=false
  for(const aid of refs){
   const p=pending.get(aid)
@@ -132,7 +139,7 @@ function removeAttachment(a){
 }
 export function renderAttachments(){
  const box=$('#attachments');if(!box||!ctx)return
- const items=ctx.page()?.attachments||[]
+ const items=(ctx.page()?.attachments||[]).filter(a=>!a.kind)
  box.hidden=!items.length
  box.replaceChildren()
  if(!items.length)return

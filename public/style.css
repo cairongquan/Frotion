@@ -7,7 +7,7 @@ button:hover,button.active,#search:hover,#search:focus-within{background:#37352f
 button:focus-visible{outline:2px solid var(--focus)}
 svg.lucide{width:18px;height:18px;stroke-width:1.8;flex:none}
 aside{background:#f8f8f7;color:#696863;flex:0 0 240px;padding:8px 10px;display:flex;flex-direction:column;border-right:1px solid #eee}
-aside button,section:not(#icons) button{width:100%}
+aside button{width:100%}
 #search input{width:100%;padding:0}
 small{font-size:12px;color:var(--soft);margin:0}
 nav{overflow:auto}nav span,#crumb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -602,3 +602,220 @@ body #attachments{position:static;margin:40px 0 0;padding:0;border:0;box-shadow:
 .attachProgress{position:absolute;left:8px;right:8px;bottom:3px;height:2px;border-radius:2px;background:var(--line);overflow:hidden}
 .attachProgress::after{content:'';display:block;height:100%;width:var(--p,0%);background:var(--focus);transition:width .2s}
 @media(hover:none),(pointer:coarse){#attachments .attachRow>button.attachDel{opacity:1;width:44px;min-width:44px}.attachDl{opacity:1}.attachLink{padding-block:10px}}
+
+/* ===== Notion 控件批 v1.0.1 ===== */
+.ProseMirror .ProseMirror-selectednode{outline:2px solid var(--selection);outline-offset:2px;border-radius:6px}
+.crumbUp{width:auto!important;min-height:28px;padding:3px 5px;color:var(--muted);max-width:180px}
+.crumbUp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* TOC */
+.tocBlock{padding:6px 0}
+.tocTitle{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:14px;font-weight:600;min-height:32px}
+.tocTitle svg{width:17px;height:17px}
+.tocEmpty{color:var(--soft);font-size:14px;padding:4px 0 8px 24px}
+.tocItem{display:flex;width:100%;min-height:32px;padding:4px 8px;border-radius:var(--radius-item);color:var(--muted);font-size:15px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tocItem:hover{background:var(--hover);color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.tocL2{padding-left:28px}.tocL3{padding-left:48px}
+/* 媒体块 */
+.mediaBlock{position:relative}
+.mediaEmpty{background:var(--hover);border-radius:var(--radius-item);padding:14px 16px;color:var(--muted)}
+.mediaEmptyHead{display:flex;align-items:center;gap:9px;font-size:15px;min-height:28px}
+.mediaActions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.mediaActions button,.mediaOk{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--radius-item);background:var(--pop);color:var(--ink);width:auto}
+.mediaActions button:hover,.mediaOk:hover{background:var(--hover)}
+.mediaEmpty input{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-item);padding:8px 10px;margin-bottom:8px;color:var(--ink)}
+.mediaEmpty small{display:block;margin-top:8px}
+.mediaPlayer{display:block;width:100%;border-radius:var(--radius-item);background:#000}
+.media-video .mediaPlayer{max-height:70vh}
+.media-audio .mediaPlayer{background:transparent;height:44px}
+.media-pdf .mediaPlayer{height:min(72vh,760px);border:1px solid var(--line);background:var(--paper)}
+.mediaBar{display:flex;align-items:center;gap:8px;min-height:36px;padding:3px 4px;color:var(--muted);font-size:13px;opacity:0;transition:opacity var(--motion-hover)}
+.mediaBlock:hover .mediaBar,.mediaBlock:focus-within .mediaBar{opacity:1}
+@media(pointer:coarse){.mediaBar{opacity:1}.mediaActions button{min-height:40px}.tocItem{min-height:40px}}
+.mediaBar svg{width:16px;height:16px;flex:none}
+.mediaName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mediaBar a,.mediaBar button{display:inline-flex;align-items:center;justify-content:center;width:32px;min-height:32px;padding:5px;border-radius:var(--radius-item);color:var(--muted)}
+.mediaBar a:hover,.mediaBar button:hover{background:var(--hover);color:var(--ink)}
+.mediaEmpty .attachProgress{display:block;margin-top:10px}
+/* 公式 */
+.mathBlock{padding:4px 0}
+.mathView{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 14px;border-radius:var(--radius-item);cursor:pointer;overflow-x:auto}
+.mathView:hover{background:var(--hover)}
+.mathEmpty{color:var(--soft);font-size:15px}
+.mathInput{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-item);padding:9px 11px;color:var(--ink);font-family:ui-monospace,Menlo,monospace;font-size:14px;resize:vertical}
+.mathPreview{min-height:44px;display:flex;align-items:center;justify-content:center;padding:8px;overflow-x:auto}
+.mathRow{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
+.mathRow button{display:inline-flex;align-items:center;min-height:34px;padding:6px 14px;border:1px solid var(--line);border-radius:var(--radius-item);background:var(--pop);color:var(--ink);width:auto}
+.mathError{color:#c0392b!important;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.mathError svg{width:16px;height:16px;flex:none}
+.inlineMath{cursor:pointer;border-radius:4px;padding:1px 3px}
+.inlineMath:hover{background:var(--hover)}
+.katex{color:var(--ink)}
+/* 折叠标题 */
+.toggleHeading{display:flex;gap:2px;align-items:flex-start}
+.thToggle{flex:none;width:26px;min-height:26px;padding:4px;justify-content:center;color:var(--muted);margin-top:14px}
+.toggleHeading[data-level="2"] .thToggle{margin-top:11px}
+.toggleHeading[data-level="3"] .thToggle{margin-top:8px}
+.thToggle svg{width:17px;height:17px;transition:transform var(--motion-panel)}
+.toggleHeading[data-open="true"] .thToggle svg{transform:rotate(90deg)}
+.thBody{flex:1;min-width:0}
+.thBody>:first-child{margin-top:.55em}
+.toggleHeading[data-open="false"] .thBody>*:not(:first-child){display:none}
+/* 日期提及 */
+.dateMention{display:inline-flex;align-items:center;gap:4px;vertical-align:baseline;background:var(--hover);border-radius:5px;padding:1px 7px 1px 5px;font-size:.92em;color:var(--muted);cursor:pointer;white-space:nowrap}
+.dateMention:hover{color:var(--ink)}
+.dateMention svg{width:14px;height:14px}
+.datePicker{background:var(--pop);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-dialog);padding:16px;box-shadow:var(--panelShadow)}
+.datePicker::backdrop{background:#0002}
+.datePicker input[type=date]{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-item);padding:8px 10px;color:var(--ink);font:inherit}
+/* Callout 图标/颜色 */
+.ProseMirror .callout{display:flex;gap:10px;padding:14px 16px;border-radius:7px;position:relative;animation:appear .16s ease-out;background:#f7f6f3}
+.ProseMirror .callout[data-color=yellow]{background:#fbf3db}.ProseMirror .callout[data-color=red]{background:#fbe4e4}
+.ProseMirror .callout[data-color=green]{background:#ddedea}.ProseMirror .callout[data-color=blue]{background:#ddebf1}
+.ProseMirror .callout[data-color=purple]{background:#eae4f2}.ProseMirror .callout[data-color=pink]{background:#f4dfeb}
+.ProseMirror .callout[data-color=brown]{background:#eee0da}
+body.dark .ProseMirror .callout{background:#2a2a2a}
+body.dark .ProseMirror .callout[data-color=yellow]{background:#3d3620}body.dark .ProseMirror .callout[data-color=red]{background:#3d2424}
+body.dark .ProseMirror .callout[data-color=green]{background:#1f332e}body.dark .ProseMirror .callout[data-color=blue]{background:#1f2f3a}
+body.dark .ProseMirror .callout[data-color=purple]{background:#2e2740}body.dark .ProseMirror .callout[data-color=pink]{background:#382631}
+body.dark .ProseMirror .callout[data-color=brown]{background:#33291f}
+.calloutIcon{flex:none;width:34px;min-height:34px;padding:3px;justify-content:center;font-size:19px;border-radius:var(--radius-item)}
+.calloutIcon:hover{background:#37352f14}
+body.dark .calloutIcon:hover{background:#ffffff14}
+.calloutBody{flex:1;min-width:0}
+.calloutBody>:first-child{margin-top:5px}
+.calloutPanel{position:absolute;left:12px;top:52px;z-index:6;background:var(--pop);border:1px solid var(--line);border-radius:var(--radius-panel);box-shadow:var(--panelShadow);padding:8px;animation:lift var(--motion-panel) var(--ease-enter)}
+.calloutIcons,.calloutColors{display:flex;gap:2px}
+.calloutIcons button{width:36px;min-height:36px;justify-content:center;font-size:18px;padding:4px}
+.calloutColors{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.calloutColors button{width:36px;min-height:28px;padding:0;border:1px solid var(--line);border-radius:6px}
+.calloutColors button[data-color=gray]{background:#f7f6f3}.calloutColors button[data-color=yellow]{background:#fbf3db}
+.calloutColors button[data-color=red]{background:#fbe4e4}.calloutColors button[data-color=green]{background:#ddedea}
+.calloutColors button[data-color=blue]{background:#ddebf1}.calloutColors button[data-color=purple]{background:#eae4f2}
+.calloutColors button[data-color=pink]{background:#f4dfeb}.calloutColors button[data-color=brown]{background:#eee0da}
+.calloutPanel button.active{outline:2px solid var(--focus);outline-offset:-2px}
+/* 反向链接 */
+#backlinks{margin-top:34px;padding-top:14px;border-top:1px solid var(--line)}
+#backlinks h3{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);font-weight:600;margin:0 0 6px;min-height:30px}
+.backlinkRow{display:flex;align-items:center;gap:9px;width:100%;min-height:38px;padding:6px 8px;border-radius:var(--radius-item);color:var(--muted);font-size:15px}
+.backlinkRow:hover{background:var(--hover);color:var(--ink)}
+.backlinkRow i{display:inline-flex;flex:none}.backlinkRow svg{width:17px;height:17px}
+.backlinkRow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ===== Notion 对齐层（UI 审查修复）===== */
+/* 令牌：Notion 式次级灰、淡 hover、极淡边框 */
+body{--muted:#6f6e69;--soft:#9b9a97;--line:#e9e9e7;--hover:#37352f0d;--selection:#2383e233}
+body.dark{--muted:#a5a49f;--soft:#7d7c78;--line:#2f2f2f;--hover:#ffffff12}
+/* 正文排版 */
+.ProseMirror{font-size:16px;line-height:1.6;color:var(--ink)}
+.ProseMirror>*{margin:2px 0}
+.ProseMirror p{margin:2px 0;padding:3px 0}
+.ProseMirror :is(h1,h2,h3){margin:1.1em 0 4px;padding:3px 0;font-weight:650}
+.ProseMirror h1{font-size:30px}.ProseMirror h2{font-size:24px}.ProseMirror h3{font-size:20px}
+blockquote{border-left:3px solid var(--ink);margin:4px 0;padding:2px 0 2px 14px}
+.ProseMirror :is(ul,ol){margin:2px 0;padding-left:26px}
+.ProseMirror li{margin:1px 0;padding:2px 0}
+.ProseMirror li>p{margin:0;padding:0}
+hr{margin:14px 0;border-top-color:var(--line)}
+code{background:#f1f0ef;color:#eb5757;border-radius:4px;padding:2px 5px;font-size:.88em}
+body.dark code{background:#2f2f2f;color:#ff8f87}
+li[data-checked=true]>div{color:var(--soft)}
+input[type=checkbox]{accent-color:#2383e2;border-radius:3px}
+/* 角标/日期/行内公式：单行截断，绝不折行撑高行 */
+.attachRef{white-space:nowrap!important;overflow-wrap:normal;word-break:keep-all;text-overflow:ellipsis;vertical-align:baseline;line-height:1.4;max-width:min(240px,70vw)}
+.dateMention{line-height:1.4;vertical-align:baseline}
+.inlineMath{white-space:nowrap;vertical-align:baseline}
+/* 选中块：淡蓝底而非粗描边大框 */
+.ProseMirror .ProseMirror-selectednode{outline:none;background:var(--selection);border-radius:6px}
+/* TOC：标题与条目左对齐同一基线 */
+.tocBlock{padding:2px 0}
+.tocTitle{padding:0 8px;min-height:30px;font-size:14px}
+.tocItem{min-height:30px;padding:3px 8px;font-size:15px;line-height:1.5;color:var(--muted)}
+.tocL2{padding-left:28px}.tocL3{padding-left:48px}
+.tocEmpty{padding-left:8px}
+/* Callout：图标与首行文字垂直对齐 */
+.ProseMirror .callout{padding:12px 16px 12px 12px;gap:8px;border-radius:6px;align-items:flex-start}
+.calloutIcon{width:30px;min-height:30px;height:30px;margin-top:1px;font-size:18px;line-height:1}
+.calloutBody>:first-child{margin-top:3px;padding-top:0}
+.calloutBody p{padding:2px 0}
+/* 折叠列表与折叠标题：统一细 chevron */
+[data-type=details]>button{width:24px;min-height:30px;padding:4px;color:var(--muted);justify-content:center}
+[data-type=details]>button:before{border:5px solid transparent;border-left:7px solid currentColor;opacity:.75}
+[data-type=detailsContent]{padding-left:2px}
+.thToggle{width:24px;color:var(--muted)}
+.thBody>:first-child{margin-top:.72em}
+/* 代码块：去内层边框盒，工具条融入底色 */
+.snippet{border-radius:6px;margin:8px 0}
+.snippetTools{border:0;background:transparent;top:6px;right:8px}
+.snippetTools select{padding:4px 2px}
+body .ProseMirror .snippet pre{padding:40px 18px 16px;min-height:0}
+/* 表格：极淡边框 */
+.sheet :is(td,th){border:1px solid var(--line);padding:7px 10px;height:34px;font-size:15px;line-height:1.5}
+.sheet th{background:transparent;font-weight:600;color:var(--muted)}
+body.dark .sheet th{background:#ffffff08}
+/* 分栏：去分隔线 */
+[data-column]+[data-column]{border-left:0;padding-left:0}
+[data-split]{gap:28px}
+/* 书签卡：淡边框小圆角 */
+.ProseMirror a.webCard{border:1px solid var(--line);border-radius:6px}
+.webCard>div{padding:12px 16px}
+.webEmpty{border-radius:6px;min-height:46px;padding:12px 14px;font-size:15px}
+/* 媒体空状态/条 */
+.mediaEmpty{border-radius:6px;padding:12px 14px}
+.mediaActions button,.mediaOk{border-color:var(--line);min-height:32px;padding:5px 11px;font-size:14px}
+.mediaBar{min-height:32px;padding:2px 2px}
+.mediaPlayer{border-radius:6px}
+.media-pdf .mediaPlayer{border-color:var(--line)}
+/* 公式 */
+.mathView{min-height:42px;padding:8px 12px;border-radius:6px}
+/* 附件与反向链接：标题层级统一 */
+#attachments{margin-top:36px}
+#attachments h3,#backlinks h3{font-size:13px;font-weight:600;color:var(--soft);min-height:28px;padding:0 8px;margin:0 0 2px;display:flex;align-items:center;gap:6px}
+#backlinks{margin-top:28px;padding-top:12px}
+#backlinks h3{padding:0 8px}
+.backlinkRow{min-height:36px;font-size:15px;padding:5px 8px}
+.attachRow{min-height:40px}
+.attachLink{min-height:40px;padding:5px 4px 5px 8px}
+.attachRow:has(>.attachIcon){min-height:40px;padding:5px 8px}
+/* 菜单/浮层：统一行高、圆角、阴影，危险项分隔 */
+section,#tools,#slash{border-radius:8px}
+#options hr{margin:5px 4px}
+#options{width:228px}
+#slash button{height:38px}
+#slash button svg{width:28px;height:28px;border-color:var(--line);border-radius:5px}
+#slash small{font-size:12px;color:var(--soft);margin:6px 9px 4px}
+#shortcuts{border:0}
+#shortcuts dl>div{min-height:30px}
+#workspaceMenuPanel{border:0}
+/* 顶栏面包屑 */
+#crumb{gap:5px;font-size:14px;color:var(--muted)}
+.crumbSep{color:var(--soft);flex:none}
+.crumbUp{max-width:160px;border-radius:5px}
+@media(max-width:520px){#crumb .crumbUp,#crumb .crumbSep{display:none}}
+/* 侧栏 */
+aside nav button{border-radius:6px}
+.treeRow{border-radius:6px}
+footer{border-top-color:var(--line)}
+/* 库 */
+.columns,#rows>button{border-bottom-color:var(--line)}
+#rows>button{height:38px;border-radius:0}
+#rows>button:hover{background:var(--hover)}
+.filters button{border-radius:16px}
+/* 封面图库 */
+.coverGallery>div button{border-radius:6px;text-align:left}
+.coverGallery :is(svg,img){border-radius:5px}
+.coverGallery footer{border-top:1px solid var(--line);padding-top:8px}
+/* 工具栏 */
+#tools{border-radius:8px;padding:4px}
+#tools button{min-width:30px;min-height:30px;padding:5px 6px;border-radius:5px;font-size:14px}
+/* 触控 */
+@media(pointer:coarse){
+ #slash button{min-height:44px;height:44px}
+ .tocItem{min-height:40px}
+ .attachLink{min-height:48px}
+ #tools button{min-width:36px;min-height:36px}
+ .mediaBar a,.mediaBar button{width:38px;min-height:38px}
+ .backlinkRow{min-height:42px}
+}
+#fonts button{flex:1;justify-content:center}
+.ProseMirror .ProseMirror-selectednode{background:#2383e21f}
+body.dark .ProseMirror .ProseMirror-selectednode{background:#3989d52e}
