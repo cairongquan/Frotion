@@ -7,6 +7,7 @@ RUN npm run build
 FROM python:3.13-alpine
 WORKDIR /app
 COPY public/index.html public/style.css ./public/
+COPY public/covers ./public/covers
 COPY --from=build /app/public/app.js ./public/
 COPY server.py .
 RUN mkdir /app/data && chown 10001 /app/data

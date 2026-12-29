@@ -280,7 +280,15 @@ export function coverControls(current,refresh){
   ['春山','9ecab7 f6edcb f7dfa8 b3c796 809c77 517962 254f47',465,88]
  ]
  presets.push(...scenes)
+ const photoStart=presets.length
+ for(let i=1;i<=100;i++)presets.push(['版画封面 '+String(i).padStart(2,'0')])
+ const photoUrl=(index,thumb)=>'/covers/'+(thumb?'thumb-':'cover-')+String(index-photoStart+1).padStart(2,'0')+'.jpg'
  function artwork(index,thumb=false){
+  if(index>=photoStart){
+   const photo=make('img')
+   photo.src=photoUrl(index,thumb);photo.alt=presets[index][0];photo.loading='lazy';photo.decoding='async';photo.draggable=false
+   return photo
+  }
   if(index>=6)return illustrate(index-6,thumb)
   const svg=template.cloneNode(true)
   const [,palette,x,y]=presets[index]
@@ -328,7 +336,7 @@ export function coverControls(current,refresh){
    b.onclick=()=>{
     dialog.close()
     if(p!==current())return
-    delete p.banner;p.preset=index;p.cover=true;refresh()
+    delete p.banner;p.preset=index;p.cover=true;p.bx=50;p.by=50;refresh()
    }
    grid.append(b)
    })
@@ -361,10 +369,11 @@ export function coverControls(current,refresh){
   frame.hidden=!p.cover;frame.classList.remove('adjust');$('#moveCover').textContent='调整位置'
   const custom=valid(p.banner)
   const index=Number.isInteger(p.preset)&&presets[p.preset]?p.preset:0
-  if(!custom&&$('#land').dataset.preset!==String(index)){
+  const photo=!custom&&index>=photoStart
+  if(!custom&&!photo&&$('#land').dataset.preset!==String(index)){
    const svg=artwork(index);svg.dataset.preset=index;$('#land').replaceWith(svg)
   }
-  img.hidden=!custom;$('#moveCover').hidden=!custom;$('#land').style.display=custom?'none':'block'
-  if(custom){img.src=url(p.banner);position()}else img.removeAttribute('src')
+  img.hidden=!custom&&!photo;$('#moveCover').hidden=!custom&&!photo;$('#land').style.display=custom||photo?'none':'block'
+  if(custom||photo){img.src=custom?url(p.banner):photoUrl(index);position()}else img.removeAttribute('src')
  }
 }

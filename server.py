@@ -104,13 +104,13 @@ def preview(address):
     return out
 
 class Handler(BaseHTTPRequestHandler):
-    def send(self, status, value, mime='application/json'):
+    def send(self, status, value, mime='application/json', cache='no-store'):
         raw = value if isinstance(value,bytes) else json.dumps(value,ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header('Content-Type',mime)
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Cache-Control','no-store')
+        self.send_header('Cache-Control',cache)
         self.send_header('Content-Security-Policy',"default-src 'self'; connect-src 'self' https:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         if raw is compressed: self.send_header('Content-Encoding','gzip')
         self.end_headers()
@@ -158,6 +158,8 @@ class Handler(BaseHTTPRequestHandler):
                 row=c.execute('SELECT data,mime FROM media WHERE id=?',(self.path[7:],)).fetchone()
             if not row: return self.send(404,None)
             return self.send(200,*row)
+        if re.fullmatch(r'/covers/(cover|thumb)-(0[1-9]|[1-9][0-9]|100)\.jpg',self.path):
+            return self.send(200,(root/'public'/self.path[1:]).read_bytes(),'image/jpeg','public, max-age=604800, immutable')
         if self.path=='/favicon.ico': return self.send(204,b'')
         files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}
         if self.path in files:

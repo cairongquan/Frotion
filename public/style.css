@@ -440,7 +440,7 @@ ul[data-type=taskList]>li>div>p:first-child{margin-top:0}
 .coverGallery>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .coverGallery>div button{display:grid;padding:4px;gap:5px;font-size:13px;color:var(--muted)}
 .coverGallery [aria-pressed=true]{outline:2px solid #2383e2}
-.coverGallery svg{width:100%;height:auto;aspect-ratio:4/1;border-radius:4px}
+.coverGallery :is(svg,img){width:100%;height:auto;aspect-ratio:4/1;object-fit:cover;border-radius:4px;display:block}
 .coverGallery>button{width:100%;justify-content:center;border:1px solid var(--line)}
 .jumpPicker [role=tree]{max-height:55dvh;overflow:auto}
 .jumpRow{display:flex;align-items:center;min-width:max-content}
@@ -512,17 +512,17 @@ button svg{display:block}
 .treeToggle svg,.sheetMenu i:before{transition:transform var(--motion-panel) var(--ease-enter)}
 .sheetMenu [aria-checked=true] i:before{margin-left:0;transform:translateX(12px)}
 .sheetMenu i{transition:background-color var(--motion-panel) var(--ease-enter)}
-.coverGallery>div button svg,#banner :is(#land,#bannerImg):not([hidden]),#search:not([hidden]),#query:not([hidden]){
+.coverGallery>div button :is(svg,img),#banner :is(#land,#bannerImg):not([hidden]),#search:not([hidden]),#query:not([hidden]){
  animation:reveal var(--motion-page) var(--ease-enter)
 }
-.coverGallery>div button svg{transition:scale var(--motion-panel) var(--ease-enter);transform-origin:center}
+.coverGallery>div button :is(svg,img){transition:scale var(--motion-panel) var(--ease-enter);transform-origin:center}
 .coverGallery footer button{min-width:66px}
 .webForm{max-height:calc(100dvh - 12px);overflow:auto}
 .webCard>img{animation:reveal var(--motion-page) var(--ease-enter)}
 .webCard>div>img{width:20px;height:20px;object-fit:contain;margin:0}
 #banner.adjust img,.gridCanvas>.gridResize,.sheetBusy .gridGrip,.photo.resizing .resizeEdge{transition-property:opacity}
 @media(hover:hover){
- .coverGallery>div button:not(:disabled):hover svg{scale:1.025}
+ .coverGallery>div button:not(:disabled):hover :is(svg,img){scale:1.025}
  #coverTools{opacity:0;transition:opacity var(--motion-hover) var(--ease-enter)}
  #banner:is(:hover,:focus-within,.adjust) #coverTools{opacity:1}
 }
