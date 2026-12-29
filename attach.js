@@ -106,20 +106,26 @@ export function renderAttachments(){
  if(!items.length)return
  const h=make('h3');h.append(createElement(Paperclip),'附件 · '+items.length);box.append(h)
  items.forEach((a,i)=>{
+  const fname=a.name||'未命名文件'
   const row=make('div');row.className='attachRow';row.dataset.aid=a.id
-  const icon=make('span');icon.className='attachIcon';icon.append(createElement(iconFor(a.name,a.mime)))
-  const ext=(a.name.split('.').pop()||'').slice(0,5).toUpperCase()
-  if(ext&&ext!==a.name.toUpperCase()){const tag=make('small');tag.textContent=ext;icon.append(tag)}
-  const main=make('div');main.className='attachMain'
-  const name=make('span');name.textContent='['+(i+1)+'] '+a.name;name.title=a.name
-  const meta=make('small');meta.textContent=a.uploading!==undefined?'上传中 '+Math.round((a.uploading||0)*100)+'%':fmtSize(a.size||0)
-  main.append(name,meta);row.append(icon,main)
+  const icon=make('span');icon.className='attachIcon';icon.append(createElement(iconFor(fname,a.mime)))
+  const dot=fname.lastIndexOf('.')
+  const ext=dot>0?fname.slice(dot+1,dot+6).toUpperCase():''
+  if(ext){const tag=make('small');tag.textContent=ext;icon.append(tag)}
+  const main=make('span');main.className='attachMain'
+  const name=make('span');name.className='attachName';name.textContent='['+(i+1)+'] '+fname;name.title=fname
+  const meta=make('small');meta.textContent=a.uploading!==undefined?'上传中 '+Math.round((a.uploading||0)*100)+'%':fmtSize(a.size||0)+(ext?' · '+ext:'')
+  main.append(name,meta)
   if(a.uploading!==undefined){
+   row.append(icon,main)
    const bar=make('span');bar.className='attachProgress';bar.style.setProperty('--p',((a.uploading||0)*100)+'%');row.append(bar)
   }else{
-   const dl=make('a');dl.href='/attachments/'+a.id;dl.download=a.name;dl.title=dl.ariaLabel='下载 '+a.name;dl.append(createElement(Download))
-   const del=make('button');del.title=del.ariaLabel='删除 '+a.name;del.append(createElement(Trash2));del.onclick=()=>removeAttachment(a)
-   row.append(dl,del)
+   const link=make('a');link.className='attachLink';link.href='/attachments/'+a.id;link.download=fname
+   link.title=link.ariaLabel='下载 '+fname
+   const dl=make('span');dl.className='attachDl';dl.append(createElement(Download))
+   link.append(icon,main,dl)
+   const del=make('button');del.className='attachDel';del.title=del.ariaLabel='删除 '+fname;del.append(createElement(Trash2));del.onclick=()=>removeAttachment(a)
+   row.append(link,del)
   }
   box.append(row)
  })
