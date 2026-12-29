@@ -13,7 +13,7 @@ import StarterKit from '@tiptap/starter-kit'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import Placeholder from '@tiptap/extension-placeholder'
-import {createElement,Upload,FileUp,Search,SquarePen,Download,PanelLeft,Star,Ellipsis,Bold,Italic,Underline,Strikethrough,Heading1,Heading2,Heading3,List,ListOrdered,ListTodo,Quote,Code,SquareCode,Minus,Undo2,Redo2,Type,Link} from 'lucide'
+import {createElement,Upload,FileUp,Search,SquarePen,Download,PanelLeft,Star,Ellipsis,CircleHelp,Bold,Italic,Underline,Strikethrough,Heading1,Heading2,Heading3,List,ListOrdered,ListTodo,Quote,Code,SquareCode,Minus,Undo2,Redo2,Type,Link} from 'lucide'
 const $=s=>document.querySelector(s), el=t=>document.createElement(t)
 const title=$('#title'),status=$('#save'),search=el('input')
 let rev,body,page,editor,timer,dirty=false,busy=false,conflict=false,seq=0
@@ -181,7 +181,21 @@ function home(key='recent'){
  view(true);tab=key;nav();renderRows()
 }
 bind('#home',House,()=>home())
-bind('#fav',Star,()=>home('liked'))
+bind('#workspaceMenu',Ellipsis,()=>{
+ const panel=$('#workspaceMenuPanel');panel.hidden=!panel.hidden
+ $('#workspaceMenu').setAttribute('aria-expanded',String(!panel.hidden))
+ if(!panel.hidden)$('#shortcuts').hidden=true
+})
+bind('#help',CircleHelp,()=>{
+ const panel=$('#shortcuts');panel.hidden=!panel.hidden
+ $('#help').setAttribute('aria-expanded',String(!panel.hidden))
+ if(!panel.hidden)$('#workspaceMenuPanel').hidden=true
+})
+for(const id of ['restore','backup','importMd'])$('#'+id).addEventListener('click',()=>{$('#workspaceMenuPanel').hidden=true})
+document.addEventListener('click',e=>{
+ if(!e.target.closest('#workspaceMenu,#workspaceMenuPanel'))$('#workspaceMenuPanel').hidden=true
+ if(!e.target.closest('#help,#shortcuts'))$('#shortcuts').hidden=true
+})
 bind('#recent',Clock,()=>home())
 bind('#liked',Star,()=>home('liked'))
 bind('#all',Files,()=>home('all'))
@@ -299,7 +313,9 @@ document.addEventListener('keydown',e=>{
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save()}
  if(e.key==='Escape'){
   if(e.target.closest('dialog'))return
-  if(!$('#options').hidden){$('#options').hidden=true;$('#more').focus({preventScroll:true})}
+  if(!$('#workspaceMenuPanel').hidden){$('#workspaceMenuPanel').hidden=true;$('#workspaceMenu').focus({preventScroll:true})}
+  else if(!$('#shortcuts').hidden){$('#shortcuts').hidden=true;$('#help').focus({preventScroll:true})}
+  else if(!$('#options').hidden){$('#options').hidden=true;$('#more').focus({preventScroll:true})}
   else if(!$('#icons').hidden)$('#icons').hidden=true
   else if(!$('#search').hidden&&$('#search').contains(e.target))$('#find').click()
   else if(e.target.closest('aside'))document.body.classList.remove('open')

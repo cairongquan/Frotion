@@ -4,9 +4,24 @@
 <body>
 <p id="error" role="alert" hidden>工作区加载失败，请检查连接后刷新。</p>
 <aside inert>
-<div class="rail"><button id="home">主页</button><button id="fav" title="最爱"></button><button id="theme" title="切换浅色或深色"></button><button id="find" title="搜索页面"></button><button id="new" title="新建页面"></button></div>
+<div class="rail"><button id="home">主页</button><button id="workspaceMenu" title="更多" aria-haspopup="menu"></button><button id="theme" title="切换浅色或深色"></button><button id="find" title="搜索页面"></button><button id="new" title="新建页面"></button></div>
 <label id="search" hidden></label><nav></nav>
-<button id="trash">回收站</button><footer><button id="restore">导入工作区</button><input hidden id="file" type="file" accept=".json"><button id="backup">导出工作区</button><button id="importMd" title="导入 Markdown 文件为新页面">导入 Markdown</button><input hidden id="mdFile" type="file" accept=".md,.markdown,.txt" multiple></footer>
+<button id="trash">回收站</button><footer><span id="version">Frotion v0.1.0</span><button id="help" title="键盘快捷键" aria-haspopup="dialog"></button></footer>
+<section id="workspaceMenuPanel" role="menu" hidden><button id="restore" role="menuitem">导入工作区</button><input hidden id="file" type="file" accept=".json"><button id="backup" role="menuitem">导出工作区</button><button id="importMd" role="menuitem" title="导入 Markdown 文件为新页面">导入 Markdown</button><input hidden id="mdFile" type="file" accept=".md,.markdown,.txt" multiple></section>
+<section id="shortcuts" role="dialog" aria-label="键盘快捷键" hidden><h2>键盘快捷键</h2><dl>
+<div><dt>Ctrl/⌘ + S</dt><dd>保存</dd></div>
+<div><dt>Ctrl + Shift + L</dt><dd>切换侧栏</dd></div>
+<div><dt>Ctrl + Shift + F</dt><dd>全屏</dd></div>
+<div><dt>Ctrl/⌘ + B / I / U</dt><dd>加粗 / 斜体 / 下划线</dd></div>
+<div><dt>Ctrl/⌘ + Shift + X</dt><dd>删除线</dd></div>
+<div><dt>Ctrl/⌘ + Z / Shift + Z</dt><dd>撤销 / 重做</dd></div>
+<div><dt>Ctrl/⌘ + D</dt><dd>复制当前块（多选时复制所选块）</dd></div>
+<div><dt>Ctrl/⌘ + Alt + 0–3</dt><dd>正文 / 一至三级标题</dd></div>
+<div><dt>Alt + ↑ / ↓</dt><dd>多选块上移 / 下移</dd></div>
+<div><dt>Delete / Backspace</dt><dd>删除多选块</dd></div>
+<div><dt>/</dt><dd>打开块命令菜单</dd></div>
+<div><dt>Esc</dt><dd>关闭菜单 / 取消选择</dd></div>
+</dl></section>
 </aside>
 <main hidden>
 <header><button id="toggle" title="切换侧栏 · Ctrl+Shift+L"></button><span id="crumb"></span><span id="save"></span><button id="star" title="收藏"></button><button id="more" title="页面设置"></button></header>
