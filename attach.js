@@ -85,8 +85,39 @@ export function focusAttachment(aid){
  el.scrollIntoView({behavior:'smooth',block:'center'})
  el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')
 }
+// 正文删角标 -> 底部列表同步删。列表立即移除，服务端文件延迟删除：
+// 宽限期内撤销/剪切粘贴把角标带回来，附件原位恢复；过期才真删文件。
+const pending=new Map(),gone=new Set()
+export function syncAttachments(ed,page,graceMs=60000){
+ if(!ed||ed.isDestroyed||!page||!Array.isArray(page.attachments))return
+ const refs=new Set()
+ ed.state.doc.descendants(node=>{if(node.type.name==='attachRef'&&validAttach(node.attrs.aid))refs.add(node.attrs.aid)})
+ let changed=false
+ for(const aid of refs){
+  const p=pending.get(aid)
+  if(p&&p.page===page&&!page.attachments.some(a=>a.id===aid)){
+   clearTimeout(p.timer);pending.delete(aid)
+   page.attachments.splice(Math.min(p.index,page.attachments.length),0,p.entry);changed=true
+  }
+ }
+ for(let i=page.attachments.length-1;i>=0;i--){
+  const a=page.attachments[i]
+  if(!validAttach(a.id)||a.uploading!==undefined||refs.has(a.id))continue
+  page.attachments.splice(i,1);changed=true
+  if(gone.has(a.id)||pending.has(a.id))continue
+  const timer=setTimeout(()=>{
+   pending.delete(a.id)
+   fetch('/attachments/'+a.id,{method:'DELETE',headers:{'X-Folio-Format':'2'}}).catch(()=>{})
+  },graceMs)
+  pending.set(a.id,{page,entry:a,index:i,timer})
+ }
+ if(changed&&typeof document!=='undefined'&&ctx?.page()===page)renderAttachments()
+ return changed
+}
 function removeAttachment(a){
  if(!confirm('删除附件「'+a.name+'」？正文中的角标引用也会移除。'))return
+ gone.add(a.id)
+ const p=pending.get(a.id);if(p){clearTimeout(p.timer);pending.delete(a.id)}
  const ed=ctx.editor()
  if(ed&&!ed.isDestroyed){
   const ranges=[]

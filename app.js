@@ -4,7 +4,7 @@ import {Code as Snippet} from './snippet.js'
 import {tree,expand,normalize,uid,pageLink,pageJump,choosePage} from './pages.js'
 import {Picture,mediaProps,coverControls,exportData,restoreMedia,imagePanel,upload} from './media.js'
 import {parseMarkdown} from './markdown.js'
-import {AttachRef,initAttachments,renderAttachments,chooseAttachments,attachProps} from './attach.js'
+import {AttachRef,initAttachments,renderAttachments,chooseAttachments,attachProps,syncAttachments} from './attach.js'
 import {Column,Split} from './blocks.js'
 import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon} from "lucide"
 import {glyph,setupPicker} from './picker.js'
@@ -243,7 +243,7 @@ function openPage(p){
  document.body.classList.remove('open')
  $('#scroll').scrollTop=0
  editor=new Editor({element:$('#edit'),editorProps:(()=>{const mp=mediaProps(()=>editor),ap=attachProps(()=>editor);return{...mp,handlePaste:(v,e)=>ap.handlePaste(v,e)||mp.handlePaste(v,e),handleDrop:(v,e)=>ap.handleDrop(v,e)||mp.handleDrop(v,e),attributes:{spellcheck:'false'}}})(),extensions:[...tables,AttachRef,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
- onUpdate:({editor})=>{p.doc=editor.getJSON();change()}})
+ onUpdate:({editor})=>{p.doc=editor.getJSON();syncAttachments(editor,p);change()}})
  $('#icons').hidden=true; p.doc=editor.getJSON();resize();renderAttachments();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
 }
 const buttons=[]
