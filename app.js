@@ -23,7 +23,10 @@ let detach
 const sample='<h2>一周手记</h2><p>给自己留一点空白，记下这周最值得记住的事情。</p><blockquote><p>好的计划，始于知道什么可以暂时不做。</p></blockquote><h3>今天的三件事</h3><ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>整理上周的阅读笔记</p></li><li data-type="taskItem"><p>写下一个想深入了解的问题</p></li><li data-type="taskItem"><p>傍晚去河边散步</p></li></ul><hr><h3>随手记</h3><p>选中文字，用浮动工具栏调整<strong>粗细</strong>、<em>斜体</em>或添加链接。</p>'
 const api=(method='GET')=>fetch('/api',{method,headers:{'Content-Type':'application/json','X-Folio-Format':'2'},body:method==='PUT'?JSON.stringify({rev,body}):undefined})
 function change(target=page){
- if(target&&(!library||target!==page))target.edited=Date.now()
+ if(target&&(!library||target!==page)){
+  target.edited=Date.now()
+  if(target===page)refreshEdited()
+ }
  dirty=true;seq++;clearTimeout(timer)
  if(conflict)return
  if(status.textContent!=='待保存')status.textContent='待保存'
@@ -124,7 +127,23 @@ function pageButton(p){
  b.append(more)
  return b
 }
+function refreshEdited(){
+ const stamp=$('#lastEdited'),ms=Number(page?.edited)
+ if(library||!(ms>0&&ms<=8.64e15)){stamp.hidden=true;return}
+ const minutes=Math.floor((Date.now()-ms)/60000)
+ const unit=[[525600,'年'],[43200,'个月'],[1440,'天'],[60,'小时'],[1,'分钟']].find(([size])=>minutes>=size)
+ const relative=unit?Math.floor(minutes/unit[0])+unit[1]+'前':'刚刚'
+ const text=relative+'编辑'
+ if(stamp.textContent!==text)stamp.textContent=text
+ const date=new Date(ms)
+ stamp.dateTime=date.toISOString()
+ stamp.title='上次编辑：'+date.toLocaleString('zh-CN')
+ stamp.hidden=false
+}
+setInterval(refreshEdited,15000)
+document.addEventListener('visibilitychange',refreshEdited)
 function nav(){
+ refreshEdited()
  const n=$('nav'),scroll=n.scrollTop;n.replaceChildren()
  tree({pages:live(),active:library?null:page,query:search.value.trim().toLowerCase(),button:pageButton,redraw:nav,add:newPage,change})
  if(!search.value.trim())n.scrollTop=scroll
@@ -135,7 +154,9 @@ function nav(){
  const chain=[];const seen=new Set([page.id])
  for(let a=body.pages.find(p=>p.id===page.parent);a&&!seen.has(a.id);a=body.pages.find(p=>p.id===a.parent)){chain.unshift(a);seen.add(a.id)}
  for(const a of chain){
-  const up=el('button');up.className='crumbUp';up.textContent=label(a);up.title=label(a)
+  const up=el('button');up.className='crumbUp';up.title=label(a)
+  const caption=el('span');caption.textContent=label(a)
+  up.append(a.icon?glyph(a.icon):createElement(FileText),caption)
   up.onclick=()=>openPage(a);const sep=el('span');sep.className='crumbSep';sep.textContent='/';crumb.append(up,sep)
  }
  crumb.append(page.icon?glyph(page.icon):createElement(FileText),name)
@@ -326,7 +347,7 @@ title.oninput=()=>{
  page.title=title.value
  cancelAnimationFrame(titleFrame);titleFrame=requestAnimationFrame(resize)
  const name=label(page)
- $('#crumb span').textContent=name
+ $('#crumb > span:last-child').textContent=name
  if(search.value.trim())nav()
  else for(const b of document.querySelectorAll('nav .pageEntry')){
   if(b.dataset.pageId===page.id)b.querySelector('span').textContent=name

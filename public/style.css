@@ -288,7 +288,7 @@ body:not(.dark){--rail:#f6f5f4;--ink:#31302e;--muted:#615d59;--line:#eae8e6}
 .treeRow .treeTool{width:22px;flex:none;padding:2px;justify-content:center}
 .treeTool svg{width:14px;transition:transform .14s}
 .treeTool.expanded svg{transform:rotate(90deg)}
-.treeRow .pageEntry{min-width:0;padding:4px;flex:1}
+.treeRow .pageEntry{background:transparent;min-width:0;padding:4px;flex:1}
 .pageEntry span{flex:1}
 .treeRow .treeTool:last-child,.pageMore{opacity:0}
 .treeRow:hover .treeTool,button:hover .pageMore,button:focus .pageMore{opacity:1}
@@ -785,7 +785,10 @@ section,#tools,#slash{border-radius:8px}
 /* 顶栏面包屑 */
 #crumb{gap:5px;font-size:14px;color:var(--muted)}
 .crumbSep{color:var(--soft);flex:none}
-.crumbUp{max-width:160px;border-radius:5px}
+#crumb .crumbUp{display:flex;align-items:center;gap:5px;max-width:min(160px,40%);flex:0 1 auto;border-radius:5px}
+#lastEdited{margin-left:auto;color:var(--soft);font-size:12px;white-space:nowrap;flex:none}
+#lastEdited:not([hidden]) + #save{margin-left:6px}
+@media(max-width:520px){#lastEdited{display:none}#lastEdited:not([hidden]) + #save{margin-left:auto}}
 @media(max-width:520px){#crumb .crumbUp,#crumb .crumbSep{display:none}}
 /* 侧栏 */
 aside nav button{border-radius:6px}
