@@ -75,6 +75,17 @@ try{
  assert.match(await p.locator('.recTranscript').innerText(),/你好，这是第一句/)
  assert.equal(await p.locator('.recStart').count(),1)
  await p.screenshot({path:process.env.RECORD_SHOT||join(dir,'record-done.png')})
+ // collapse/expand transcript: toggle is rightmost, hides segments, persists attr
+ const headBtns=await p.locator('.recTranscriptHead button').evaluateAll(bs=>bs.map(b=>b.getAttribute('aria-label')))
+ assert.deepEqual(headBtns,['复制文本','重新转写','收起文本'])
+ await p.locator('.recToggle').click()
+ await p.waitForFunction(()=>document.querySelectorAll('.recSegment').length===0)
+ assert.equal(await p.locator('.recToggle').getAttribute('aria-expanded'),'false')
+ assert.match(await p.locator('.recTranscriptHead').innerText(),/转写文本/)
+ await p.screenshot({path:process.env.RECORD_SHOT_COLLAPSED||join(dir,'record-collapsed.png')})
+ await p.locator('.recToggle').click()
+ await p.waitForSelector('.recSegment')
+ assert.equal(await p.locator('.recSegment').count(),2)
  // loading state via route interception on re-transcribe
  await p.route('**/transcribe**',async route=>{
   if(route.request().method()==='POST')
@@ -95,6 +106,8 @@ try{
  assert.equal(btnSizes[0][1],btnSizes[1][1],'pause/stop width '+JSON.stringify(btnSizes))
  assert.equal(btnSizes[0][2],btnSizes[1][2],'pause/stop height')
  assert.equal(btnSizes[1][0],'停止')
+ const centered=await p.evaluate(()=>{const a=document.querySelector('.recActions').getBoundingClientRect(),bs=[...document.querySelectorAll('.recActions button')].map(b=>b.getBoundingClientRect());return Math.abs((bs[0].left+bs.at(-1).right)/2-(a.left+a.right)/2)})
+ assert.ok(centered<2,'actions centered offset '+centered)
  await p.waitForTimeout(900)
  assert.match(await p.locator('.recHead').innerText(),/正在录音/)
  await p.screenshot({path:process.env.RECORD_SHOT_REC||join(dir,'record-recording.png')})

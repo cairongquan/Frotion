@@ -1,6 +1,6 @@
 // Recording block: capture in browser, transcribe on the Frotion server.
 import {Node} from '@tiptap/core'
-import {createElement,Mic,Square,Pause,Play,Download,Trash2,Copy,RotateCcw,FileText,TriangleAlert,Check} from 'lucide'
+import {createElement,Mic,Square,Pause,Play,Download,Trash2,Copy,RotateCcw,FileText,TriangleAlert,Check,ChevronDown,ChevronUp} from 'lucide'
 import {validAttach,fmtSize,uploadAttachmentFile,registerAttachment,replaceAttachment} from './attach.js'
 const el=t=>document.createElement(t)
 const fmtTime=s=>{s=Math.max(0,Math.round(s||0));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
@@ -41,9 +41,9 @@ export function encodeWav16k(buffer){
 
 export const RecordBlock=Node.create({
  name:'recordBlock',group:'block',atom:true,draggable:true,selectable:true,
- addAttributes:()=>({aid:{default:''},name:{default:''},size:{default:0},duration:{default:0},peaks:{default:'[]'},segments:{default:'[]'},status:{default:''}}),
- parseHTML:()=>[{tag:'div[data-record]',getAttrs:e=>({aid:validAttach(e.dataset.aid)?e.dataset.aid:'',name:e.dataset.name||'',duration:Number(e.dataset.duration)||0,segments:e.dataset.segments||'[]'})}],
- renderHTML:({node})=>['div',{'data-record':'','data-aid':node.attrs.aid,'data-name':node.attrs.name,'data-duration':node.attrs.duration,'data-segments':node.attrs.segments,class:'recordBlock'},node.attrs.name||'录音'],
+ addAttributes:()=>({aid:{default:''},name:{default:''},size:{default:0},duration:{default:0},peaks:{default:'[]'},segments:{default:'[]'},status:{default:''},collapsed:{default:false}}),
+ parseHTML:()=>[{tag:'div[data-record]',getAttrs:e=>({aid:validAttach(e.dataset.aid)?e.dataset.aid:'',name:e.dataset.name||'',duration:Number(e.dataset.duration)||0,segments:e.dataset.segments||'[]',collapsed:e.dataset.collapsed==='1'})}],
+ renderHTML:({node})=>['div',{'data-record':'','data-aid':node.attrs.aid,'data-name':node.attrs.name,'data-duration':node.attrs.duration,'data-segments':node.attrs.segments,'data-collapsed':node.attrs.collapsed?'1':'',class:'recordBlock'},node.attrs.name||'录音'],
  renderText:({node})=>parseSegments(node.attrs.segments).map(s=>s.text).join(' ')||node.attrs.name||'录音',
  addNodeView(){return ({node,editor,getPos})=>{
   let current=node,dead=false,state='idle',error='',progress=null
@@ -141,7 +141,7 @@ export const RecordBlock=Node.create({
       const s=await (await fetch('/transcribe/'+aid)).json()
       if(s.state==='done'){
        state='idle'
-       patchNode(editor,getPos,current,{segments:JSON.stringify(s.segments||[]),status:'done'})
+       patchNode(editor,getPos,current,{segments:JSON.stringify(s.segments||[]),status:'done',collapsed:false})
        return
       }
       if(s.state==='error'){state='idle';error='转写失败：'+(s.error||'未知错误');render();return}
@@ -244,8 +244,15 @@ export const RecordBlock=Node.create({
      try{await navigator.clipboard.writeText(segments().map(s=>s.text).join('\n'));copy.replaceChildren(createElement(Check));setTimeout(()=>copy.replaceChildren(createElement(Copy)),1200)}catch{}
     }
     const again=el('button');again.title=again.ariaLabel='重新转写';again.append(createElement(RotateCcw));again.onclick=transcribe
-    head.append(title,copy,again);foot.append(head)
-    segments().forEach((seg,i)=>{
+    const collapsed=!!current.attrs.collapsed
+    const toggle=el('button');toggle.className='recToggle'
+    toggle.title=toggle.ariaLabel=collapsed?'展开文本':'收起文本'
+    toggle.setAttribute('aria-expanded',String(!collapsed))
+    toggle.append(createElement(collapsed?ChevronDown:ChevronUp))
+    toggle.onclick=()=>patchNode(editor,getPos,current,{collapsed:!collapsed})
+    head.append(title,copy,again,toggle);foot.append(head)
+    if(collapsed)foot.classList.add('collapsed')
+    else segments().forEach((seg,i)=>{
      const line=el('div');line.className='recSegment'
      const ts=el('button');ts.className='recTs';ts.textContent=fmtTime(seg.start);ts.title='跳到 '+fmtTime(seg.start)
      ts.onclick=()=>{player.currentTime=seg.start||0;player.play();play.replaceChildren(createElement(Pause))}
@@ -272,7 +279,7 @@ export const RecordBlock=Node.create({
   if(validAttach(current.attrs.aid)&&!segments().length&&current.attrs.status!=='done'){
    fetch('/transcribe/'+current.attrs.aid).then(r=>r.json()).then(s=>{
     if(!dead&&(s.state==='running'||s.state==='queued')){state='transcribing';render();transcribeResume()}
-    else if(!dead&&s.state==='done'&&s.segments?.length)patchNode(editor,getPos,current,{segments:JSON.stringify(s.segments),status:'done'})
+    else if(!dead&&s.state==='done'&&s.segments?.length)patchNode(editor,getPos,current,{segments:JSON.stringify(s.segments),status:'done',collapsed:false})
    }).catch(()=>{})
   }
   function transcribeResume(){
@@ -281,7 +288,7 @@ export const RecordBlock=Node.create({
     if(dead)return
     try{
      const s=await (await fetch('/transcribe/'+aid)).json()
-     if(s.state==='done'){state='idle';patchNode(editor,getPos,current,{segments:JSON.stringify(s.segments||[]),status:'done'});return}
+     if(s.state==='done'){state='idle';patchNode(editor,getPos,current,{segments:JSON.stringify(s.segments||[]),status:'done',collapsed:false});return}
      if(s.state==='error'){state='idle';error='转写失败：'+(s.error||'');render();return}
      const bar=dom.querySelector('.recProgressBar');if(bar)bar.style.width=Math.round((s.progress||0)*100)+'%'
     }catch{}
