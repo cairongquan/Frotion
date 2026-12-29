@@ -66,12 +66,15 @@ export const AttachRef=Node.create({
  addAttributes:()=>({aid:{default:''}}),
  parseHTML:()=>[{tag:'sup[data-attach]',getAttrs:e=>validAttach(e.dataset.attach)?{aid:e.dataset.attach}:false}],
  renderHTML:({node})=>['sup',{'data-attach':node.attrs.aid,class:'attachRef'},'[附件]'],
- addNodeView({node}){
-  const dom=make('sup');dom.className='attachRef';dom.contentEditable='false'
-  const draw=()=>{const n=attachIndex(node.attrs.aid);dom.textContent=n?'['+n+']':'[失效]';dom.classList.toggle('missing',!n);dom.title=n?'附件 '+n+'，点击定位':'附件已删除'}
-  dom.onclick=e=>{e.preventDefault();e.stopPropagation();focusAttachment(node.attrs.aid)}
-  draw();dom.dataset.aid=node.attrs.aid
-  return {dom,update(next){if(next.type!==node.type)return false;node=next;dom.dataset.aid=node.attrs.aid;draw();return true},stopEvent:()=>true,ignoreMutation:()=>true}
+ addNodeView(){
+  return ({node})=>{
+   let current=node
+   const dom=make('sup');dom.className='attachRef';dom.contentEditable='false'
+   const draw=()=>{const n=attachIndex(current.attrs.aid);dom.textContent=n?'['+n+']':'[失效]';dom.classList.toggle('missing',!n);dom.title=n?'附件 '+n+'，点击定位':'附件已删除'}
+   dom.onclick=e=>{e.preventDefault();e.stopPropagation();focusAttachment(current.attrs.aid)}
+   draw();dom.dataset.aid=current.attrs.aid
+   return {dom,update(next){if(next.type!==current.type)return false;current=next;dom.dataset.aid=current.attrs.aid;draw();return true},stopEvent:()=>true,ignoreMutation:()=>true}
+  }
  }
 })
 export function focusAttachment(aid){
