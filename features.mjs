@@ -18,7 +18,11 @@ try{
  const shot=async n=>{if(process.env.SHOT){await p.waitForTimeout(240);await p.screenshot({path:process.env.SHOT+n+'.png'})}}
  const drag=async(a,b)=>{await p.mouse.move(a.x,a.y);await p.mouse.down();await p.mouse.move(b.x,b.y,{steps:10});await p.mouse.up()}
  const pos=async sel=>(await p.locator(sel).first().boundingBox())
- await p.waitForTimeout(650);await p.goto(url);await wait('#rows button')
+ for(let retry=0;retry<40;retry++){
+  try{if((await fetch(url+'/favicon.ico')).ok)break}catch{}
+  await p.waitForTimeout(100)
+ }
+ await p.goto(url);await wait('#rows button')
  if(process.env.BOOKMARK_TEST){
   await click('#create');await p.fill('#title','项目')
   for(const name of ['设计','图标']){
@@ -151,7 +155,7 @@ try{
  await p.hover('.photo');await click('.photo [title=放大查看]');await wait('.photoView');await key('Escape')
  await saved()
  await p.evaluate(()=>document.querySelector('#scroll').scrollTop=0);await shot('editor')
- const dl=p.waitForEvent('download');await click('#backup')
+ await click('#workspaceMenu');const dl=p.waitForEvent('download');await click('#backup')
  const backup=JSON.parse(readFileSync(await (await dl).path(),'utf8'));assert.equal(Object.keys(backup.media).length,1)
  assert.equal(backup.pages.at(-1).doc.content.find(n=>n.type==='picture').attrs.width,55)
  console.log('PASS paste image, resize, align, custom cover, backup')

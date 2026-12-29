@@ -1,6 +1,7 @@
 import {Node} from '@tiptap/core'
 import {Fragment} from '@tiptap/pm/model'
-import {TextSelection} from '@tiptap/pm/state'
+import {Decoration,DecorationSet} from '@tiptap/pm/view'
+import {Plugin,PluginKey,TextSelection} from '@tiptap/pm/state'
 export const Column=Node.create({name:'column',content:'block+',isolating:true,
  parseHTML:()=>[{tag:'div[data-column]'}],renderHTML:()=>['div',{'data-column':''},0]})
 export const Split=Node.create({name:'split',group:'block',content:'column{2,4}',isolating:true,
@@ -23,13 +24,35 @@ export function ungroup(ed,pos,node){
 export function selection(ed,on){
  const root=ed.view.dom,area=document.querySelector('#scroll'),bar=document.querySelector('#batch'),box=document.querySelector('#marquee')
  let drag,low=-1,high=-1
+ // ProseMirror reconciles node classes; keep highlighting in view state, never in the document.
+ const key=new PluginKey('marquee')
+ ed.registerPlugin(new Plugin({
+  key,
+  state:{
+   init:()=>DecorationSet.empty,
+   apply(tr,old){
+    const range=tr.getMeta(key)
+    if(!range)return tr.docChanged?DecorationSet.empty:old
+    if(range.low<0)return DecorationSet.empty
+    const marks=[]
+    tr.doc.forEach((node,pos,i)=>{
+     if(i>=range.low&&i<=range.high)marks.push(Decoration.node(pos,pos+node.nodeSize,{class:'picked'}))
+    })
+    return DecorationSet.create(tr.doc,marks)
+   }
+  },
+  props:{decorations:state=>key.getState(state)}
+ }))
+ function mark(){
+  if(!ed.isDestroyed)ed.view.dispatch(ed.state.tr.setMeta(key,{low,high}).setMeta('addToHistory',false))
+ }
  function clear(){
-  root.querySelectorAll('.picked').forEach(n=>n.classList.remove('picked'))
+  if(low>=0){low=high=-1;mark()}
   bar.hidden=box.hidden=true;low=high=-1
  }
  function draw(){
-  const nodes=Array.from(root.children)
-  nodes.forEach((n,i)=>n.classList.toggle('picked',i>=low&&i<=high))
+  const nodes=root.children
+  mark()
   bar.hidden=low<0||!!drag
   if(!bar.hidden){
    bar.querySelector('span').textContent=(high-low+1)+' 个块'
@@ -50,31 +73,84 @@ export function selection(ed,on){
   clear();ed.view.dispatch(tr.replaceWith(0,doc.content.size,Fragment.fromArray(list)));ed.view.focus()
  }
  on(bar,'click',e=>{const cmd=e.target.closest('[data-do]')?.dataset.do;if(cmd)run(cmd)})
- on(document,'pointerdown',e=>{
-  if(bar.contains(e.target))return
-  clear()
-  if(!area.contains(e.target)||e.button!==0||e.pointerType==='touch'||e.target.closest('button,input,textarea,section,#banner'))return
-  const r=root.getBoundingClientRect()
-  if(e.clientY<r.top-10||e.clientY>r.bottom||(!e.altKey&&e.clientX>=r.left&&e.clientX<=r.right))return
-  if(e.clientX>=area.getBoundingClientRect().left+area.clientWidth)return
-  e.preventDefault();ed.commands.blur();area.setPointerCapture(e.pointerId)
-  drag={x:e.clientX,y:e.clientY}
- },true)
- on(area,'pointermove',e=>{
-  if(!drag)return
-  const x=Math.min(drag.x,e.clientX),y=Math.min(drag.y,e.clientY),bottom=Math.max(drag.y,e.clientY)
+ let frame=0
+ function stop(){
+  const id=drag?.id
+  drag=null;cancelAnimationFrame(frame);frame=0
+  area.classList.remove('selecting')
+  if(id!=null&&area.hasPointerCapture(id))area.releasePointerCapture(id)
+  box.hidden=true
+ }
+ function paint(scroll){
+  const d=drag
+  if(!d?.started)return
+  const view=area.getBoundingClientRect()
+  if(scroll){
+   const edge=38
+   const speed=Math.max(-20,Math.min(20,Math.min(0,d.y-view.top-edge)+Math.max(0,d.y-view.bottom+edge)))
+   const before=area.scrollTop
+   if(speed)area.scrollTop+=speed*.45
+   if(area.scrollTop!==before)schedule()
+  }
+  const startY=d.startY-area.scrollTop
+  const left=Math.max(view.left,Math.min(d.startX,d.x)),right=Math.min(view.right,Math.max(d.startX,d.x))
+  const top=Math.min(startY,d.y),bottom=Math.max(startY,d.y)
+  const visibleTop=Math.max(top,view.top)
   box.hidden=false
-  Object.assign(box.style,{top:y+'px',left:x+'px',width:Math.abs(e.clientX-drag.x)+'px',height:(bottom-y)+'px'})
-  low=high=-1
-  Array.from(root.children).forEach((n,i)=>{
-   const r=n.getBoundingClientRect()
-   if(r.top<=bottom&&r.bottom>=y){if(low<0)low=i;high=i}
-  })
-  draw()
- })
- on(area,'pointerup',()=>{if(drag){drag=null;box.hidden=true;draw()}})
- on(area,'pointercancel',()=>{drag=null;clear()})
+  Object.assign(box.style,{top:visibleTop+'px',left:left+'px',width:(right-left)+'px',
+   height:Math.max(0,Math.min(bottom,view.bottom)-visibleTop)+'px'})
+  let first=-1,last=-1
+  for(const [i,r] of d.rects.entries()){
+   if(r.bottom<top+area.scrollTop||r.top>bottom+area.scrollTop||r.left>right||r.right<left)continue
+   if(first<0)first=i
+   last=i
+  }
+  if(low!==first||high!==last){low=first;high=last;draw()}
+ }
+ function schedule(){
+  if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint(true)})
+ }
+ on(document,'pointerdown',e=>{
+  if(bar.contains(e.target)||drag)return
+  clear()
+  if(area.hidden||!area.contains(e.target)||e.button!==0||e.pointerType==='touch'||!e.isPrimary||
+     e.target.closest('button,input,textarea,select,section,a,video,audio,iframe,#banner,#attachments,#backlinks'))return
+  const view=area.getBoundingClientRect()
+  if(e.clientX>=view.left+area.clientWidth)return
+  // Keep native selection in text and embedded controls. Alt explicitly opts into block selection.
+  if(!e.altKey&&root.contains(e.target)&&e.target!==root)return
+  if(!e.altKey&&e.target===root&&e.clientY<(root.lastElementChild?.getBoundingClientRect().bottom||0))return
+  if(e.target!==root)e.preventDefault()
+  drag={id:e.pointerId,startX:e.clientX,startY:e.clientY+area.scrollTop}
+ },true)
+ on(document,'pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return
+  drag.x=e.clientX;drag.y=e.clientY
+  if(!drag.started){
+   if(Math.hypot(drag.x-drag.startX,drag.y+area.scrollTop-drag.startY)<4)return
+   drag.started=true
+   area.setPointerCapture(e.pointerId)
+   area.classList.add('selecting')
+   ed.view.dom.blur();window.getSelection()?.removeAllRanges()
+   drag.rects=Array.from(root.children,n=>{
+    const r=n.getBoundingClientRect()
+    return {top:r.top+area.scrollTop,bottom:r.bottom+area.scrollTop,left:r.left,right:r.right}
+   })
+  }
+  schedule()
+ },true)
+ on(document,'pointerup',e=>{
+  if(drag?.id!==e.pointerId)return
+  if(!drag.started){stop();return}
+  drag.x=e.clientX;drag.y=e.clientY;paint(false);stop();draw()
+ },true)
+ const cancel=()=>{stop();clear()}
+ on(document,'pointercancel',e=>{if(drag?.id===e.pointerId)cancel()})
+ on(area,'lostpointercapture',e=>{if(drag?.id===e.pointerId)cancel()})
+ on(window,'blur',()=>{if(drag)cancel()})
+ on(area,'scroll',()=>{if(drag?.started)schedule()})
  on(document,'keydown',e=>{
+  if(e.key==='Escape'&&drag)return cancel()
   if(low<0||e.isComposing||drag)return
   if(e.key==='Escape')return clear()
   const cmd=e.key==='Delete'||e.key==='Backspace'?'delete':(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'?'copy':e.altKey&&e.key==='ArrowUp'?'up':e.altKey&&e.key==='ArrowDown'?'down':null
@@ -107,5 +183,5 @@ export function selection(ed,on){
    ed.view.dispatch(tr.setSelection(TextSelection.atEnd(tr.doc)).scrollIntoView())
   }
  },true)
- return clear
+ return cancel
 }

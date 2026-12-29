@@ -365,6 +365,10 @@ async function load(){
   if(!x.body)change()
   home();$('aside').inert=false
  }catch(e){console.error(e);$('#error').hidden=false}
+ finally{
+  document.body.classList.remove('booting')
+  $('#boot')?.remove()
+ }
 }
 load()
 

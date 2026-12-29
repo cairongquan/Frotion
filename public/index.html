@@ -1,7 +1,16 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Frotion</title><meta name="theme-color" content="#263238"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Frotion"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/katex/katex.min.css">
-<body>
+<body class="booting dark">
+<div id="boot" role="status" aria-label="正在加载工作区">
+ <div class="bootRail" aria-hidden="true">
+  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+ </div>
+ <div class="bootMain" aria-hidden="true">
+  <div class="bootTop"></div>
+  <div class="bootRows"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+ </div>
+</div>
 <p id="error" role="alert" hidden>工作区加载失败，请检查连接后刷新。</p>
 <aside inert>
 <div class="rail"><button id="home">主页</button><button id="workspaceMenu" title="更多" aria-haspopup="menu"></button><button id="theme" title="切换浅色或深色"></button><button id="find" title="搜索页面"></button><button id="new" title="新建页面"></button></div>
@@ -56,4 +65,4 @@
 <div id="tools" hidden></div>
 <section id="blockMenu" hidden></section><section id="slash" hidden></section>
 <div id="handles" hidden></div><div id="guide" hidden></div>
-<script src="/app.js"></script><script>if("serviceWorker" in navigator&&window.isSecureContext){addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}))}</script></body></html>
+<script defer src="/app.js"></script><script>if("serviceWorker" in navigator&&window.isSecureContext){addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}))}</script></body></html>

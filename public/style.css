@@ -380,7 +380,8 @@ body .ProseMirror .snippet pre.wrapped,body .ProseMirror .snippet pre.wrapped co
 @media(pointer:coarse){.photo.showPhoto .resizeEdge{width:34px}.picBar button{min-height:34px}}
 .ProseMirror .snippet pre code{display:block;min-height:24px;min-width:100%;width:max-content}
 .ProseMirror .snippet pre.wrapped code{width:auto}
-.photo .picCaption{width:var(--captionWidth,100%)}
+.photo .picCaption{width:var(--captionWidth,100%);position:relative;margin-top:6px;border-radius:4px;padding-inline:6px}
+.photo .picCaption:focus{outline:2px solid var(--focus);outline-offset:-2px;background:var(--hover)}
 .photo[data-align=center] .picCaption{margin-left:calc((100% - var(--captionWidth,100%))/2)}
 .photo[data-align=right] .picCaption{margin-left:calc(100% - var(--captionWidth,100%))}
 ul[data-type=taskList]>li{align-items:flex-start}
@@ -850,7 +851,7 @@ body.dark #marquee{background:#3989d51f;border-color:#3989d566}
 .picked{background:#2383e21f;border-radius:6px}
 body.dark .picked{background:#3989d52e}
 /* 日期标签：完整显示不裁切 */
-.dateMention{line-height:1.45;padding:2px 7px 2px 5px;vertical-align:middle;margin:1px 0}
+.dateMention{line-height:1.45;padding:2px 7px 2px 5px;vertical-align:middle;margin:1px .4em 1px 0}
 .dateMention svg{flex:none}
 /* 日期选择弹层：Notion 式小日历 */
 .datePicker{position:fixed;z-index:70;width:264px;padding:12px;background:var(--pop);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-dialog);box-shadow:var(--panelShadow);animation:lift var(--motion-panel) var(--ease-enter)}
@@ -880,3 +881,32 @@ ul[data-type=taskList]>li>label input[type=checkbox]{width:16px;height:16px;marg
 ul[data-type=taskList]>li>div{flex:1;min-width:0}
 ul[data-type=taskList] li>div>p{margin:0;padding:0;line-height:1.6}
 ul[data-type=taskList] ul[data-type=taskList]{padding-left:24px;margin:2px 0 0}
+
+/* The static shell paints before app.js and remains until the workspace resolves. */
+body.booting>aside{visibility:hidden}
+#boot{position:fixed;inset:0;z-index:100;display:flex;background:var(--paper);--bone:color-mix(in srgb,var(--muted) 15%,var(--paper));overflow:hidden}
+.bootRail{width:270px;flex:none;background:var(--rail);border-right:1px solid var(--line);padding:20px 16px}
+.bootMain{flex:1;min-width:0}
+.bootRows{width:min(82%,900px);margin:65px auto}
+#boot i,.bootTop{display:block;height:12px;border-radius:5px;background:var(--bone);animation:bone 1.45s ease-in-out infinite alternate}
+.bootTop{margin:16px;width:115px}
+.bootRail i{margin:19px 0 0 31px;width:63%;position:relative}
+.bootRail i:before{content:"";position:absolute;left:-30px;top:-4px;width:20px;height:20px;background:inherit;border-radius:4px}
+.bootRail i:is(:first-child,:nth-child(7)){margin:18px 0 26px;width:31%}
+.bootRail i:nth-child(7){margin-top:46px}
+.bootRail i:is(:first-child,:nth-child(7)):before{display:none}
+.bootRail i:nth-child(3n){width:50%}
+.bootRows i{width:66%;margin:0 0 26px}
+.bootRows i:first-child{width:29%;height:30px;margin-bottom:38px}
+.bootRows i:nth-child(2n){width:85%}
+#boot i:nth-child(3n){animation-delay:-.55s}
+#boot i:nth-child(3n+1){animation-delay:-.95s}
+@keyframes bone{from{opacity:.48}to{opacity:1}}
+@media(max-width:850px){.bootRail{display:none}}
+#scroll.selecting{user-select:none;cursor:crosshair}
+body:has(#scroll.selecting) #handles{visibility:hidden}
+body #marquee,body.dark #marquee{background:#3989d51c;border:0;border-radius:2px}
+.ProseMirror>.picked,body.dark .ProseMirror>.picked{
+ background-color:color-mix(in srgb,#2383e2 17%,transparent);border-radius:4px;
+ box-shadow:none
+}
