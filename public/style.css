@@ -564,10 +564,10 @@ footer #help{width:32px;min-width:32px;min-height:32px;justify-content:center;pa
 #workspaceMenuPanel{top:48px;left:52px;width:184px}
 #workspaceMenuPanel>button{display:flex;align-items:center;width:100%;min-height:var(--row-size);padding:6px 9px;border-radius:var(--radius-item);line-height:1.35;gap:10px;font-size:14px}
 #workspaceMenuPanel>button>svg{width:var(--icon-size);height:var(--icon-size)}
-#shortcuts{left:10px;width:250px;max-width:calc(100vw - 20px);bottom:52px;max-height:70dvh;overflow:auto}
+#shortcuts{left:10px;width:340px;max-width:calc(100vw - 20px);bottom:52px;max-height:70dvh;overflow:auto}
 #shortcuts h2{font-size:15px;margin:4px 6px 10px;color:var(--ink)}
 #shortcuts dl{margin:0}
-#shortcuts dl>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px;border-radius:var(--radius-item)}
+#shortcuts dl>div{display:grid;grid-template-columns:158px 1fr;align-items:center;column-gap:16px;min-height:32px;padding:4px 6px;border-radius:var(--radius-item)}
 #shortcuts dt{font-size:12px;font-weight:600;color:var(--ink);white-space:nowrap}
-#shortcuts dd{margin:0;font-size:13px;color:var(--muted);text-align:right}
+#shortcuts dd{margin:0;font-size:13px;color:var(--muted);text-align:left;white-space:nowrap}
 #workspaceMenu[aria-expanded=true],#help[aria-expanded=true]{background:var(--hover);color:var(--ink)}
