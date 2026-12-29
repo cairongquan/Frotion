@@ -819,3 +819,64 @@ footer{border-top-color:var(--line)}
 #fonts button{flex:1;justify-content:center}
 .ProseMirror .ProseMirror-selectednode{background:#2383e21f}
 body.dark .ProseMirror .ProseMirror-selectednode{background:#3989d52e}
+
+/* ===== bugfix 2026-12-29：对齐 / 间距 / 日期弹层 / 选择框 ===== */
+/* 斜杠菜单：选中/hover 整行撑满 */
+#slash button{width:100%}
+/* 块手柄：与首行同高居中（JS 按首行定位） */
+#handles{align-items:center;height:26px;background:transparent}
+#handles button{width:24px;min-width:24px;height:26px;min-height:26px;padding:2px}
+#handles svg{width:17px;height:17px}
+/* 折叠标题：chevron 与标题首行同高居中，标题不再被 margin 顶下去 */
+.ProseMirror>.toggleHeading[data-level="1"]{margin:30px 0 4px}
+.ProseMirror>.toggleHeading[data-level="2"]{margin:24px 0 4px}
+.ProseMirror>.toggleHeading[data-level="3"]{margin:20px 0 4px}
+.toggleHeading{gap:2px}
+.thToggle{margin:0!important;width:24px;padding:0;align-items:center;justify-content:center}
+.toggleHeading[data-level="1"] .thToggle{height:47px;min-height:47px}
+.toggleHeading[data-level="2"] .thToggle{height:38px;min-height:38px}
+.toggleHeading[data-level="3"] .thToggle{height:33px;min-height:33px}
+.thBody>:first-child{margin-top:0!important}
+.thBody>*+*{margin-top:6px}
+[data-type=details]>button{height:29px;min-height:29px;align-items:center;margin:0}
+/* 统一块间距规范：卡片类块上下 8px，容器内同理 */
+.ProseMirror>:is(.mediaBlock,.mathBlock,.tocBlock,.callout,.webBlock,[data-split],.sheet,.snippet),
+:is(.thBody,.calloutBody,[data-type=detailsContent],[data-column])>:is(.mediaBlock,.mathBlock,.tocBlock,.callout,.webBlock,.sheet,.snippet){margin:8px 0}
+.mathBlock{padding:0}
+.thBody>:is(.mediaBlock,.mathBlock){margin:8px 0}
+/* 块多选：淡蓝半透明、圆角、贴合，不整片深蓝覆盖 */
+#marquee{background:#2383e21f;border:1px solid #2383e273;border-radius:4px}
+body.dark #marquee{background:#3989d51f;border-color:#3989d566}
+.picked{background:#2383e21f;border-radius:6px}
+body.dark .picked{background:#3989d52e}
+/* 日期标签：完整显示不裁切 */
+.dateMention{line-height:1.45;padding:2px 7px 2px 5px;vertical-align:middle;margin:1px 0}
+.dateMention svg{flex:none}
+/* 日期选择弹层：Notion 式小日历 */
+.datePicker{position:fixed;z-index:70;width:264px;padding:12px;background:var(--pop);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius-dialog);box-shadow:var(--panelShadow);animation:lift var(--motion-panel) var(--ease-enter)}
+.dateHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.dateTitle{font-size:15px;font-weight:600;padding-left:4px}
+.dateNav{display:flex;gap:2px}
+.dateNav button{width:28px;min-height:28px;padding:4px;justify-content:center;color:var(--muted)}
+.dateNav svg{width:16px;height:16px}
+.dateWeek,.dateGrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.dateWeek span{text-align:center;font-size:12px;color:var(--soft);padding:3px 0}
+.dateGrid button.dateDay{height:34px;min-height:34px;padding:0;justify-content:center;border-radius:6px;font-size:14px;color:var(--ink)}
+.dateGrid button.dateDay:hover{background:var(--hover)}
+.dateGrid button.dateOther{color:var(--soft);opacity:.55}
+.dateGrid button.dateToday{color:var(--focus);font-weight:700;box-shadow:inset 0 0 0 1px var(--focus)}
+.dateGrid button.dateSelected{background:#2383e2;color:#fff;font-weight:600;box-shadow:none}
+.dateGrid button.dateSelected:hover{background:#1b74c9}
+.dateQuick{display:flex;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.dateQuick button{flex:1;justify-content:center;min-height:32px;padding:5px 0;border:1px solid var(--line);border-radius:var(--radius-item);font-size:14px;color:var(--muted)}
+.dateQuick button:hover{background:var(--hover);color:var(--ink)}
+.dateQuick button.dateQuickToday{color:var(--focus);border-color:color-mix(in srgb,var(--focus) 45%,transparent);font-weight:600}
+@media(pointer:coarse){.dateGrid button.dateDay{height:38px;min-height:38px}.dateQuick button{min-height:38px}}
+/* checkbox：首行对齐、行高统一、换行缩进对齐文字 */
+.ProseMirror ul[data-type=taskList]{margin:4px 0;padding:0}
+ul[data-type=taskList]>li{display:flex;gap:8px;align-items:flex-start;margin:0;padding:3px 0}
+ul[data-type=taskList]>li>label{display:flex;align-items:center;height:1.6em;flex:none;margin:0}
+ul[data-type=taskList]>li>label input[type=checkbox]{width:16px;height:16px;margin:0;flex:none}
+ul[data-type=taskList]>li>div{flex:1;min-width:0}
+ul[data-type=taskList] li>div>p{margin:0;padding:0;line-height:1.6}
+ul[data-type=taskList] ul[data-type=taskList]{padding-left:24px;margin:2px 0 0}

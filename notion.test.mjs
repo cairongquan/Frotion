@@ -104,11 +104,23 @@ try{
  assert.match(await p.locator('#version').innerText(),/v1\.0\.1/)
  // TOC 点击跳转不报错
  await p.locator('.tocItem').first().click()
- // 斜杠菜单新项
+ // 日期弹层：Notion 式日历，默认选中当前日期，点选即生效
+ await p.locator('.dateMention').click()
+ await p.waitForSelector('.datePicker')
+ assert.equal(await p.locator('.datePicker .dateDay').count(),42)
+ assert.equal(await p.locator('.datePicker .dateSelected').innerText(),'29')
+ assert.match(await p.locator('.dateQuick').innerText(),/昨天[\s\S]*今天[\s\S]*明天/)
+ await p.locator('.dateQuick button',{hasText:'明天'}).click()
+ await p.waitForTimeout(200)
+ assert.equal(await p.locator('.datePicker').count(),0)
+ assert.match(await p.locator('.dateMention').innerText(),/明天|12月30日/)
+ // 斜杠菜单新项 + 选中行撑满
  await p.locator('.ProseMirror>p',{hasText:'结尾'}).click()
  await p.keyboard.press('End');await p.keyboard.type(' /video',{delay:60})
  await p.waitForSelector('#slash:not([hidden])')
  assert.match(await p.locator('#slash').innerText(),/视频/)
+ const widths=await p.evaluate(()=>{const m=document.querySelector('#slash').getBoundingClientRect(),b=document.querySelector('#slash button.active').getBoundingClientRect();return[m.width,b.width]})
+ assert.ok(widths[0]-widths[1]<=12,'slash active row should fill menu width '+widths)
  await p.keyboard.press('Escape')
  if(process.env.SHOT)await p.screenshot({path:process.env.SHOT,fullPage:true})
  assert.deepEqual(errors,[])

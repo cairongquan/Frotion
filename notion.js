@@ -2,7 +2,7 @@
 // toggle headings, date mentions, super/subscript, text alignment.
 import {Node,Mark,Extension} from '@tiptap/core'
 import katex from 'katex'
-import {createElement,ListTree,Clapperboard,AudioLines,FileText,Upload,Link2,Download,ChevronRight,Calendar,Sigma,TriangleAlert} from 'lucide'
+import {createElement,ListTree,Clapperboard,AudioLines,FileText,Upload,Link2,Download,ChevronRight,ChevronLeft,Calendar,Sigma,TriangleAlert} from 'lucide'
 import {validAttach,fmtSize,uploadAttachmentFile,registerAttachment,replaceAttachment} from './attach.js'
 const el=t=>document.createElement(t)
 const web=v=>{try{const u=new URL(v);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)return u.href}catch{}return ''}
@@ -232,7 +232,7 @@ export const ToggleHeading=Node.create({
   const sync=()=>{
    dom.dataset.level=current.attrs.level
    dom.dataset.open=String(current.attrs.open!==false)
-   btn.title=btn.ariaLabel=current.attrs.open===false?'展开':'折叠'
+   btn.removeAttribute('title');btn.ariaLabel=current.attrs.open===false?'展开':'折叠'
    btn.setAttribute('aria-expanded',String(current.attrs.open!==false))
   }
   btn.onmousedown=e=>e.preventDefault()
@@ -261,18 +261,67 @@ export function fmtDate(iso){
  if(diff===-1)return '昨天 '+base
  return base
 }
-function pickDate(initial,done){
- const dialog=el('dialog');dialog.className='datePicker'
- const input=el('input');input.type='date';input.value=initial||new Date().toLocaleDateString('sv')
- const row=el('div');row.className='mathRow'
- const ok=el('button');ok.textContent='确定';ok.className='mediaOk'
- const cancel=el('button');cancel.textContent='取消'
- row.append(ok,cancel);dialog.append(input,row);document.body.append(dialog)
- ok.onclick=()=>{const v=input.value;dialog.close();if(v)done(v)}
- cancel.onclick=()=>dialog.close()
- dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
- dialog.onclose=()=>dialog.remove()
- dialog.showModal();input.focus()
+const isoOf=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')
+const parseIso=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?new Date(Number(m[1]),Number(m[2])-1,Number(m[3])):null}
+// 独立日期选择：Notion 式小日历，默认选中今天，点选即生效。
+function pickDate(initial,done,anchor){
+ document.querySelector('.datePicker')?.remove()
+ const today=new Date();today.setHours(0,0,0,0)
+ const selected=parseIso(initial)||today
+ let view=new Date(selected.getFullYear(),selected.getMonth(),1)
+ const pop=el('div');pop.className='datePicker';pop.setAttribute('role','dialog');pop.ariaLabel='选择日期'
+ const head=el('div');head.className='dateHead'
+ const title=el('span');title.className='dateTitle'
+ const prev=el('button');prev.type='button';prev.ariaLabel='上个月';prev.append(createElement(ChevronLeft))
+ const next=el('button');next.type='button';next.ariaLabel='下个月';next.append(createElement(ChevronRight))
+ const nav=el('span');nav.className='dateNav';nav.append(prev,next)
+ head.append(title,nav)
+ const week=el('div');week.className='dateWeek'
+ for(const w of ['一','二','三','四','五','六','日']){const s=el('span');s.textContent=w;week.append(s)}
+ const grid=el('div');grid.className='dateGrid'
+ const quick=el('div');quick.className='dateQuick'
+ const close=()=>{
+  pop.remove()
+  document.removeEventListener('pointerdown',outside,true)
+  document.removeEventListener('keydown',onKey,true)
+ }
+ const pick=d=>{close();done(isoOf(d))}
+ for(const [label,offset] of [['昨天',-1],['今天',0],['明天',1]]){
+  const b=el('button');b.type='button';b.textContent=label
+  if(offset===0)b.classList.add('dateQuickToday')
+  b.onclick=()=>pick(new Date(today.getFullYear(),today.getMonth(),today.getDate()+offset))
+  quick.append(b)
+ }
+ function draw(){
+  title.textContent=view.getFullYear()+'年'+(view.getMonth()+1)+'月'
+  grid.replaceChildren()
+  const first=new Date(view.getFullYear(),view.getMonth(),1)
+  const start=new Date(view.getFullYear(),view.getMonth(),1-((first.getDay()+6)%7))
+  for(let i=0;i<42;i++){
+   const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i)
+   const b=el('button');b.type='button';b.className='dateDay';b.textContent=d.getDate()
+   if(d.getMonth()!==view.getMonth())b.classList.add('dateOther')
+   if(isoOf(d)===isoOf(today))b.classList.add('dateToday')
+   if(isoOf(d)===isoOf(selected)){b.classList.add('dateSelected');b.setAttribute('aria-current','date')}
+   b.ariaLabel=fmtDate(isoOf(d))
+   b.onclick=()=>pick(d)
+   grid.append(b)
+  }
+ }
+ prev.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);draw()}
+ next.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);draw()}
+ pop.append(head,week,grid,quick);draw();document.body.append(pop)
+ const r=anchor||{left:innerWidth/2-130,top:innerHeight/2-170,bottom:innerHeight/2-140}
+ const w=pop.offsetWidth,h=pop.offsetHeight
+ pop.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px'
+ pop.style.top=(r.bottom+8+h<=innerHeight-8?r.bottom+8:Math.max(8,r.top-h-8))+'px'
+ const outside=e=>{if(!pop.contains(e.target))close()}
+ const onKey=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}}
+ setTimeout(()=>{
+  document.addEventListener('pointerdown',outside,true)
+  document.addEventListener('keydown',onKey,true)
+  pop.querySelector('.dateSelected')?.focus()
+ })
 }
 export const DateMention=Node.create({
  name:'dateMention',group:'inline',inline:true,atom:true,selectable:true,
@@ -282,15 +331,19 @@ export const DateMention=Node.create({
  renderText:({node})=>'@'+fmtDate(node.attrs.date),
  addNodeView(){return ({node,editor,getPos})=>{
   let current=node
-  const dom=el('span');dom.className='dateMention';dom.contentEditable='false';dom.title='点击修改日期'
+  const dom=el('span');dom.className='dateMention';dom.contentEditable='false'
   const draw=()=>{dom.replaceChildren(createElement(Calendar),fmtDate(current.attrs.date))}
-  dom.onclick=e=>{e.preventDefault();e.stopPropagation();pickDate(current.attrs.date,v=>patchNode(editor,getPos,current,{date:v}))}
+  dom.onclick=e=>{e.preventDefault();e.stopPropagation();pickDate(current.attrs.date,v=>patchNode(editor,getPos,current,{date:v}),dom.getBoundingClientRect())}
   draw()
   return {dom,stopEvent:()=>true,ignoreMutation:()=>true,
    update(next){if(next.type!==current.type)return false;current=next;draw();return true}}
  }}
 })
-export const insertDate=ed=>pickDate('',v=>ed.chain().focus().insertContent({type:'dateMention',attrs:{date:v}}).run())
+export const insertDate=ed=>{
+ let anchor=null
+ try{anchor=ed.view.coordsAtPos(ed.state.selection.from)}catch{}
+ pickDate('',v=>ed.chain().focus().insertContent({type:'dateMention',attrs:{date:v}}).run(),anchor)
+}
 
 /* ---------- 上标 / 下标 / 对齐 ---------- */
 export const Superscript=Mark.create({

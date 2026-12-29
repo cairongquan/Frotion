@@ -283,8 +283,14 @@ export function attach(ed,buttons,pages,linkPage){
   const r=node.getBoundingClientRect()
   if(r.top<47||r.top>innerHeight)return
   block=node;handles.hidden=false
-  handles.style.left=Math.max(0,r.left-handles.offsetWidth)+'px'
-  handles.style.top=r.top+'px'
+  // 与块首行垂直居中对齐：折叠标题取内部标题行，其余取块本身首行
+  const anchor=node.querySelector?.('.thBody>:first-child')||node
+  const ar=anchor.getBoundingClientRect()
+  const cs=getComputedStyle(anchor)
+  const lineH=Math.min(ar.height,parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.5)
+  const padTop=parseFloat(cs.paddingTop)||0
+  handles.style.left=Math.max(0,r.left-handles.offsetWidth-2)+'px'
+  handles.style.top=(ar.top+padTop+Math.max(0,(lineH-handles.offsetHeight)/2))+'px'
  }
  on(root,'contextmenu',e=>{
   if(e.target.closest('.photo,.snippetTools')||!ed.state.selection.empty)return
