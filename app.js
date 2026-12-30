@@ -148,8 +148,9 @@ function refreshEdited(){
   const label=placeLabel(last)
   if(placeBtn.dataset.label!==label){
    placeBtn.dataset.label=label
-   const span=document.createElement('span');span.textContent=label
-   placeBtn.replaceChildren(document.createTextNode('📍'),span)
+   const pin=document.createElement('span');pin.className='placePin';pin.textContent='📍'
+   const span=document.createElement('span');span.className='placeName';span.textContent=label
+   placeBtn.replaceChildren(pin,span)
   }
   placeBtn.title='编辑地点历史（'+places.length+' 条）'
   placeBtn.hidden=false
@@ -402,7 +403,10 @@ $('#placeStamp').onclick=()=>{
  if(!places.length){const e=el('p');e.textContent='暂无地点记录';box.append(e)}
  for(const pl of places){
   const row=el('div');row.className='placeRow'
-  const name=el('span');name.textContent='📍 '+placeLabel(pl)
+  const name=el('span');name.className='placeRowName'
+  const pin=el('span');pin.className='placePin';pin.textContent='📍'
+  const caption=el('span');caption.className='placeName';caption.textContent=placeLabel(pl)
+  name.append(pin,caption)
   const when=el('time');when.textContent=new Date(pl.t).toLocaleString('zh-CN',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
   row.append(name,when);box.append(row)
  }

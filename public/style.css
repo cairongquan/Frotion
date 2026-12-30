@@ -787,7 +787,7 @@ section,#tools,#slash{border-radius:8px}
 #crumb{gap:5px;font-size:14px;color:var(--muted)}
 .crumbSep{color:var(--soft);flex:none}
 #crumb .crumbUp{display:flex;align-items:center;gap:5px;max-width:min(160px,40%);flex:0 1 auto;border-radius:5px}
-#lastEdited{margin-left:auto;color:var(--soft);font-size:12px;white-space:nowrap;flex:none}
+#lastEdited{margin-left:auto;display:inline-flex;align-items:center;height:14px;line-height:14px;color:var(--soft);font-size:12px;white-space:nowrap;flex:none}
 #lastEdited:not([hidden]) + #save{margin-left:6px}
 @media(max-width:520px){#lastEdited{display:none}#lastEdited:not([hidden]) + #save{margin-left:auto}}
 @media(max-width:520px){#crumb .crumbUp,#crumb .crumbSep{display:none}}
@@ -958,7 +958,8 @@ body #marquee,body.dark #marquee{background:#3989d51c;border:0;border-radius:2px
 /* 编辑地点记录 */
 #placeStamp{margin-left:auto;display:inline-flex;align-items:center;gap:3px;color:var(--muted);background:transparent;border:0;font-size:12px;line-height:1;white-space:nowrap;flex:none;padding:5px 2px;min-height:26px;max-width:34vw;overflow:hidden;cursor:pointer}
 #placeStamp svg{width:13px;height:13px;flex:none;color:var(--soft)}
-#placeStamp span{overflow:hidden;text-overflow:ellipsis}
+.placePin{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex:none;font-size:12px;line-height:1;transform:translateY(1px)}
+#placeStamp .placeName{display:inline-flex;align-items:center;height:14px;line-height:14px;overflow:hidden;text-overflow:ellipsis}
 #placeStamp:hover{color:var(--ink)}
 #placeStamp:not([hidden]) + #lastEdited{margin-left:2px}
 #placeStamp:not([hidden]) ~ #save{margin-left:6px}
@@ -967,7 +968,8 @@ body #marquee,body.dark #marquee{background:#3989d51c;border:0;border-radius:2px
 #placeHistory h3{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600}
 #placeHistory p{margin:0;color:var(--soft);font-size:13px}
 .placeRow{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
-.placeRow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.placeRowName{display:inline-flex;align-items:center;gap:3px;flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+.placeRowName .placeName{overflow:hidden;text-overflow:ellipsis}
 .placeRow time{flex:none;color:var(--soft);font-size:12px;font-variant-numeric:tabular-nums}
 .mapBlockLegacy{display:flex;align-items:center;gap:8px;margin:8px 0;padding:8px 12px;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:13px}
 .mapBlockLegacyLabel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
