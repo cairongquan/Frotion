@@ -28,7 +28,8 @@ try{
  const key=readFileSync(join(dir,'data/watch_key'),'utf8').trim()
  assert.ok(key.length>=24)
  const up=await fetch(url+'/api/watch-upload?name=watch.m4a',
-  {method:'POST',headers:{'X-Watch-Key':key,'Content-Type':'audio/mp4'},body:audio})
+  {method:'POST',headers:{'X-Watch-Key':key,'Content-Type':'audio/mp4',
+   'X-Lat':'31.491','X-Lon':'120.311'},body:audio})
  assert.equal(up.status,200)
  const r1=await up.json()
  assert.equal(r1.ok,true);assert.equal(r1.page,'随时记');assert.match(r1.date,/^\d{4}-\d{2}-\d{2}$/)
@@ -41,6 +42,9 @@ try{
  const day=ws.body.pages.find(p=>p.title===r1.date)
  assert.ok(top&&day&&day.parent===top.id)
  assert.equal(day.attachments.length,1)
+ assert.equal(r1.lat,31.491);assert.equal(r1.lon,120.311)
+ assert.equal(day.places.length,1)
+ assert.equal(day.places[0].lat,31.491);assert.equal(day.places[0].lng,120.311)
  assert.equal(day.doc.content.filter(n=>n.type==='recordBlock').length,1)
  // real render: open the date subpage, record block must show player
  browser=await chromium.launch({executablePath:exe,args:['--no-sandbox']})

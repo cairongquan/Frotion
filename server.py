@@ -266,7 +266,67 @@ def convert_to_wav16k(src,dst):
 def _uid():
     return secrets.token_hex(12)
 
-def append_watch_record(aid,name,size,duration,peaks,segments,now):
+MAPBOX_POOL=queue.Queue(maxsize=8)
+def mapbox_token():
+    token=os.environ.get('MAPBOX_TOKEN','').strip()
+    if token: return token
+    f=data/'mapbox_token'
+    return f.read_text().strip() if f.is_file() else ''
+
+def reverse_place(lat,lng):
+    """Mapbox 逆地理编码到市+区；失败返回空名，绝不阻塞上传。"""
+    name=''
+    token=mapbox_token()
+    if token:
+        path=('/geocoding/v5/mapbox.places/%s,%s.json'
+              '?language=zh&limit=1&types=district,locality,place&access_token=%s'
+              %(lng,lat,quote(token,safe='')))
+        conn=None
+        try:
+            try: conn=MAPBOX_POOL.get_nowait()
+            except queue.Empty:
+                conn=http.client.HTTPSConnection('api.mapbox.com',443,timeout=10,
+                    context=ssl.create_default_context())
+            conn.request('GET',path,headers={'User-Agent':'Frotion/1.1 geocoding',
+                'Accept-Encoding':'gzip','Connection':'keep-alive'})
+            with conn.getresponse() as res:
+                raw=res.read(1024*1024); status=res.status
+                enc=res.getheader('Content-Encoding'); reusable=not res.will_close
+            if reusable:
+                try: MAPBOX_POOL.put_nowait(conn)
+                except queue.Full: conn.close()
+            else: conn.close()
+            conn=None
+            if status==200:
+                if enc=='gzip': raw=gzip.decompress(raw)
+                feats=json.loads(raw).get('features') or []
+                if feats:
+                    f=feats[0]; ctx=f.get('context') or []
+                    city=next((c.get('text','') for c in ctx
+                               if str(c.get('id','')).startswith('place')), '') or \
+                         next((c.get('text','') for c in ctx
+                               if str(c.get('id','')).startswith('region')), '')
+                    district=(f.get('text','') if any(t in ('district','locality')
+                              for t in f.get('place_type') or []) else '') or \
+                             next((c.get('text','') for c in ctx
+                                   if str(c.get('id','')).startswith(('district','locality'))), '')
+                    name=' '.join(x for x in (city,district) if x) or f.get('text','') or ''
+        except Exception:
+            if conn:
+                try: conn.close()
+                except Exception: pass
+    return {'lat':round(lat,6),'lng':round(lng,6),'name':name,
+            'city':name.split(' ')[0] if name else ''}
+
+def _distance_m(a,b):
+    import math
+    r=6371000; rad=math.radians
+    dlat=rad(b['lat']-a['lat']); dlng=rad(b['lng']-a['lng'])
+    h=math.sin(dlat/2)**2+math.cos(rad(a['lat']))*math.cos(rad(b['lat']))*math.sin(dlng/2)**2
+    return 2*r*math.asin(math.sqrt(h))
+
+
+def append_watch_record(aid,name,size,duration,peaks,segments,now,place=None):
     """Create 随时记 / YYYY-MM-DD pages as needed and append a record block.
     Caller must hold workspace_lock. Returns (date_str, rev)."""
     date_str=now.strftime('%Y-%m-%d'); time_str=now.strftime('%H:%M')
@@ -292,6 +352,14 @@ def append_watch_record(aid,name,size,duration,peaks,segments,now):
             day={'id':_uid(),'parent':top.get('id'),'title':date_str,'icon':'🎙️',
                  'doc':{'type':'doc','content':[]},'edited':edited,'attachments':[]}
             pages.append(day)
+        if place:
+            if not isinstance(day.get('places'),list): day['places']=[]
+            entry=dict(place,t=edited)
+            last=day['places'][-1] if day['places'] else None
+            if not last or (entry.get('city') and last.get('city')
+                            and entry['city']!=last['city']) or _distance_m(last,entry)>500:
+                day['places'].append(entry)
+                day['places']=day['places'][-200:]
         if not isinstance(day.get('attachments'),list): day['attachments']=[]
         if not any(isinstance(a,dict) and a.get('id')==aid for a in day['attachments']):
             day['attachments'].append({'id':aid,'name':name,'size':size,
@@ -302,20 +370,25 @@ def append_watch_record(aid,name,size,duration,peaks,segments,now):
                'status':'done' if segments else '','collapsed':False}
         doc=day.get('doc')
         if isinstance(doc,dict) and isinstance(doc.get('content'),list):
-            doc['content'].append({'type':'paragraph','content':[
-                {'type':'text','text':time_str,'marks':[{'type':'bold'}]}]})
+            head=[{'type':'text','text':time_str,'marks':[{'type':'bold'}]}]
+            if place and place.get('name'):
+                head.append({'type':'text','text':'  📍'+place['name']})
+            doc['content'].append({'type':'paragraph','content':head})
             doc['content'].append({'type':'recordBlock','attrs':attrs})
             doc['content'].append({'type':'paragraph'})
         elif isinstance(doc,str):
             esc=lambda v: html.escape(str(v),quote=True)
-            day['doc']=doc+('<p><strong>'+time_str+'</strong></p>'
+            label=('  📍'+html.escape(place['name'])) if place and place.get('name') else ''
+            day['doc']=doc+('<p><strong>'+time_str+'</strong>'+label+'</p>'
                 '<div data-record data-aid="'+esc(aid)+'" data-name="'+esc(name)
                 +'" data-duration="'+esc(attrs['duration'])
                 +'" data-segments="'+esc(attrs['segments'])+'"></div><p></p>')
         else:
+            head=[{'type':'text','text':time_str,'marks':[{'type':'bold'}]}]
+            if place and place.get('name'):
+                head.append({'type':'text','text':'  📍'+place['name']})
             day['doc']={'type':'doc','content':[
-                {'type':'paragraph','content':[
-                    {'type':'text','text':time_str,'marks':[{'type':'bold'}]}]},
+                {'type':'paragraph','content':head},
                 {'type':'recordBlock','attrs':attrs},{'type':'paragraph'}]}
         day['edited']=edited; top['edited']=edited
         changed=c.execute('UPDATE workspace SET rev=rev+1,body=? WHERE id=1 AND rev=?',
@@ -324,8 +397,6 @@ def append_watch_record(aid,name,size,duration,peaks,segments,now):
             c.rollback(); raise RuntimeError('工作区并发冲突，请重试')
         c.commit()
     return date_str,rev+1
-
-MAPBOX_POOL=queue.Queue(maxsize=8)
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
@@ -401,7 +472,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(413,dict(ok=False,error='录音文件过大（上限 64MB）'))
         raw=self.rfile.read(n)
         if len(raw)!=n: return self.send(400,dict(ok=False,error='上传中断'))
-        name=parse_qs(urlsplit(self.path).query).get('name',[''])[0]
+        query=parse_qs(urlsplit(self.path).query)
+        name=query.get('name',[''])[0]
+        def _coord(header,*keys):
+            raw=self.headers.get(header) or next((query[k][0] for k in keys if query.get(k)),'')
+            try: return float(str(raw).strip())
+            except (TypeError,ValueError): return None
+        lat=_coord('X-Lat','lat','latitude'); lng=_coord('X-Lon','lon','lng','longitude')
+        if lat is None: lat=_coord('X-Latitude')
+        if lng is None: lng=_coord('X-Lng')
+        place=None
+        if lat is not None and lng is not None and -90<=lat<=90 and -180<=lng<=180 \
+           and not (lat==0 and lng==0):
+            place=reverse_place(lat,lng)
         ctype=self.headers.get('Content-Type') or ''
         if ctype.lower().startswith('multipart/form-data'):
             m=re.search(r'boundary="?([^";]+)"?',ctype)
@@ -457,7 +540,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200,dict(ok=True,duplicate=True,page='随时记',
                                               date=row[1],text=row[2] or ''))
                 with workspace_lock:
-                    date_str,rev=append_watch_record(aid,rec_name,size,duration,peaks,segments,now)
+                    date_str,rev=append_watch_record(aid,rec_name,size,duration,peaks,segments,now,place)
                     with closing(sqlite3.connect(db)) as c:
                         c.execute('INSERT INTO attachments VALUES(?,?,?,?)',
                                   (aid,rec_name,'audio/wav',size))
@@ -466,7 +549,10 @@ class Handler(BaseHTTPRequestHandler):
                         c.commit()
             return self.send(200,dict(ok=True,duplicate=False,page='随时记',date=date_str,
                                       time=now.strftime('%H:%M'),text=text,
-                                      duration=round(duration,1),warning=warn))
+                                      duration=round(duration,1),warning=warn,
+                                      place=(place or {}).get('name',''),
+                                      lat=(place or {}).get('lat'),
+                                      lon=(place or {}).get('lng')))
         except Exception as e:
             wav.unlink(missing_ok=True)
             return self.send(422,dict(ok=False,error=str(e)[:200]))
@@ -550,10 +636,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404,None)
         query=urlsplit(self.path).query
         params=[p for p in query.split('&') if p and not p.startswith('access_token=')]
-        token=os.environ.get('MAPBOX_TOKEN','').strip()
-        if not token:
-            f=data/'mapbox_token'
-            token=f.read_text().strip() if f.is_file() else ''
+        token=mapbox_token()
         if not token: return self.send(503,dict(error='mapbox token not configured'))
         path='/'+rest+'?'+'&'.join(params+['access_token='+quote(token,safe='')])
         raw=mime=enc=None; status=502
