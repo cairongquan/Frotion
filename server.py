@@ -493,12 +493,12 @@ class Handler(BaseHTTPRequestHandler):
         _path=urlsplit(self.path).path
         if _path=='/':
             if 'gzip' in self.headers.get('Accept-Encoding',''):
-                return self.send(200,INDEX['gz'],'text/html; charset=utf-8','no-cache',encoding='gzip')
-            return self.send(200,INDEX['raw'],'text/html; charset=utf-8','no-cache')
+                return self.send(200,INDEX['gz'],'text/html; charset=utf-8','no-store',encoding='gzip')
+            return self.send(200,INDEX['raw'],'text/html; charset=utf-8','no-store')
         files={'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript')}
         if _path in files:
             name,mime=files[_path]
-            if name=='sw.js': return self.send_asset(name,mime) if False else self.send(200,ASSETS[name]['gz'] if 'gzip' in self.headers.get('Accept-Encoding','') else ASSETS[name]['raw'],mime,'no-cache',encoding='gzip' if 'gzip' in self.headers.get('Accept-Encoding','') else None)
+            if name=='sw.js': return self.send_asset(name,mime) if False else self.send(200,ASSETS[name]['gz'] if 'gzip' in self.headers.get('Accept-Encoding','') else ASSETS[name]['raw'],mime,'no-store',encoding='gzip' if 'gzip' in self.headers.get('Accept-Encoding','') else None)
             return self.send_asset(name,mime)
         if self.path=='/map-config':
             token=os.getenv('MAPBOX_TOKEN','').strip()
