@@ -4,8 +4,9 @@ import {Table2,Bookmark} from 'lucide'
 import {selection,joinColumns,ungroup} from './blocks.js'
 import {imagePanel} from './media.js'
 import {chooseAttachments} from './attach.js'
-import {Paperclip,ListTree,Clapperboard,AudioLines,Sigma,Calendar,Mic,ChevronRight as ToggleIcon} from 'lucide'
+import {Paperclip,ListTree,Clapperboard,AudioLines,Sigma,Calendar,Mic,MapPin,ChevronRight as ToggleIcon} from 'lucide'
 import {insertRecord} from './record.js'
+import {insertMapBlock} from './map.js'
 import {insertToc,insertMedia,insertMath,insertInlineMath,insertToggleHeading,insertDate} from './notion.js'
 import {Image as Photo,FileText,Columns2} from 'lucide'
 import {findEmoji} from './picker.js'
@@ -76,7 +77,7 @@ function place(panel,rect,above=false){
  panel.style.top=Math.max(low,Math.min(high-h,flip?rect.top-h-7:rect.bottom+7))+'px'
  panel.style.left=Math.max(6,Math.min(innerWidth-w-6,rect.left-(above?w/3:0)))+'px'
 }
-const hints=['text paragraph','h1 heading','h2 heading','h3 heading','todo task','bullet list','number list','quote','code','divider','callout','toggle','image picture photo','table grid','page link 页面引用 跳转','bookmark web 书签 网页','attachment file 附件 文件 上传','toc 目录 导航','video 视频 播放','audio 音频 音乐','pdf 文档 预览','math 公式 katex latex','inline-math 行内公式','toggle-h1 折叠标题1','toggle-h2 折叠标题2','toggle-h3 折叠标题3','date 日期 提及','record 录音 语音 转文字 mic']
+const hints=['text paragraph','h1 heading','h2 heading','h3 heading','todo task','bullet list','number list','quote','code','divider','callout','toggle','image picture photo','table grid','page link 页面引用 跳转','bookmark web 书签 网页','attachment file 附件 文件 上传','toc 目录 导航','video 视频 播放','audio 音频 音乐','pdf 文档 预览','math 公式 katex latex','inline-math 行内公式','toggle-h1 折叠标题1','toggle-h2 折叠标题2','toggle-h3 折叠标题3','date 日期 提及','record 录音 语音 转文字 mic','map 地图 位置 地点 mapbox']
 export function attach(ed,buttons,pages,linkPage){
  const root=ed.view.dom,tools=$('#tools'),menu=$('#slash'),handles=$('#handles'),guide=$('#guide')
  const abort=new AbortController(),on=(target,type,fn,capture=false)=>target.addEventListener(type,fn,{capture,signal:abort.signal})
@@ -98,6 +99,7 @@ export function attach(ed,buttons,pages,linkPage){
  for(const level of [1,2,3])blocks.push(['折叠标题 '+level,createElement(ToggleIcon),()=>insertToggleHeading(ed,level)])
  blocks.push(['日期',createElement(Calendar),()=>insertDate(ed)])
  blocks.push(['录音',createElement(Mic),()=>insertRecord(ed)])
+ blocks.push(['地图',createElement(MapPin),()=>insertMapBlock(ed)])
  const palette=button(Palette,'文字与背景色'),colors=document.createElement('div')
  colors.className='paints';colors.hidden=true
  tools.append(palette,colors)

@@ -42,7 +42,11 @@ try{
    places:[{t:now-86400000,...guangzhou},{t:now,...shenzhen}]},
   {id:'p2',parent:null,title:'广州出差记录',icon:'',doc:doc('广州一页'),edited:now-3600000,
    places:[{t:now-3600000,...guangzhou}]},
-  {id:'p3',parent:null,title:'没有地点的页面',icon:'',doc:doc('无地点'),edited:now-7200000}]
+  {id:'p3',parent:null,title:'没有地点的页面',icon:'',doc:doc('无地点'),edited:now-7200000},
+  {id:'p4',parent:null,title:'地图块页面',icon:'',edited:now-1000,
+   doc:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'集合地点'}]},
+    {type:'mapBlock',attrs:{lat:22.5431,lng:114.0577,name:'深圳市 福田区',title:'公司楼下',zoom:14}},
+    {type:'paragraph'}]}}]
  const put=await fetch(url+'/api',{method:'PUT',headers:{'Content-Type':'application/json','X-Folio-Format':'2'},
   body:JSON.stringify({rev:0,body:{pages}})})
  assert.equal(put.status,200)
@@ -71,12 +75,21 @@ try{
  const after=await (await fetch(url+'/api')).json()
  const p1=after.body.pages.find(x=>x.id==='p1')
  assert.equal(p1.places.length,2,'same place must not duplicate history')
+ // 内嵌地图块：标题/工具栏/高度
+ await p.evaluate(()=>document.querySelector('#rows button[data-page-id="p4"]')?.click())
+ await p.waitForSelector('.mapBlockFrame')
+ assert.equal(await p.locator('.mapBlockCaption').inputValue(),'公司楼下')
+ assert.equal(await p.locator('.mapBlockBar button').count(),5)
+ const frameH=await p.locator('.mapBlockFrame').evaluate(e=>e.clientHeight)
+ assert.ok(frameH>=260&&frameH<=340,'map block height '+frameH)
+ await p.hover('.mapBlockFrame')
+ await p.screenshot({path:process.env.MAP_SHOT_BLOCK||join(dir,'map-block.png')})
  // 地图页（假 token 瓦片会失败，验证外壳/标记逻辑不崩；真 token 部署后验）
  await p.click('#mapView')
  await p.waitForSelector('#mapPage:not([hidden]) .mapHead')
- assert.match(await p.locator('.mapSub').innerText(),/2 个页面有编辑地点/)
+ assert.match(await p.locator('.mapSub').innerText(),/3 个页面有编辑地点/)
  await p.waitForTimeout(process.env.MAPBOX_TOKEN?6000:1500)
- if(process.env.MAPBOX_TOKEN)assert.equal(await p.locator('.mapPin').count(),2,'map pins')
+ if(process.env.MAPBOX_TOKEN)assert.equal(await p.locator('#mapPage .mapPin').count(),3,'map pins incl block')
  await p.screenshot({path:process.env.MAP_SHOT||join(dir,'map-page.png')})
  // 浅色 + 窄屏
  await p.click('.mapClose')

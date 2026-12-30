@@ -286,7 +286,37 @@ class Handler(BaseHTTPRequestHandler):
             c.commit()
         self.send(200,dict(id=key))
 
+    def mapbox_proxy(self,rest):
+        # 浏览器直连 api.mapbox.com 在部分网络下不通（瓦片加载失败），
+        # 由服务端转发 Mapbox 样式/瓦片/字体/逆编码，浏览器只连本站。
+        if not re.fullmatch(r'(styles|v4|fonts|geocoding)/[A-Za-z0-9_.,/@%+=-]+',rest):
+            return self.send(404,None)
+        token=os.environ.get('MAPBOX_TOKEN','').strip()
+        if not token:
+            f=data/'mapbox_token'
+            token=f.read_text().strip() if f.is_file() else ''
+        if not token: return self.send(503,dict(error='mapbox token not configured'))
+        query=urlsplit(self.path).query
+        params=[p for p in query.split('&') if p and not p.startswith('access_token=')]
+        params.append('access_token='+quote(token,safe=''))
+        path='/'+rest+'?'+'&'.join(params)
+        try:
+            conn=http.client.HTTPSConnection('api.mapbox.com',443,timeout=20,
+                context=ssl.create_default_context())
+            with closing(conn):
+                conn.request('GET',path,headers={'User-Agent':'Frotion/1.1 map proxy',
+                    'Accept-Encoding':'identity','Connection':'close'})
+                with conn.getresponse() as res:
+                    raw=res.read(16*1024*1024)
+                    mime=res.getheader('Content-Type','application/octet-stream').split(';')[0]
+                    cache=res.getheader('Cache-Control','public, max-age=3600')
+                    return self.send(res.status,raw,mime,cache)
+        except Exception:
+            return self.send(502,dict(error='mapbox upstream unreachable'))
+
     def do_GET(self):
+        if self.path.startswith('/mapbox-api/'):
+            return self.mapbox_proxy(urlsplit(self.path).path[len('/mapbox-api/'):])
         tm=re.fullmatch(r'/transcribe/([a-f0-9]{32})',self.path)
         if tm:
             job=asr_jobs.get(tm.group(1))

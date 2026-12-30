@@ -299,6 +299,7 @@ export function exportMarkdown(page,pages=[]){
      let segs=[];try{segs=JSON.parse(a.segments||'[]')}catch{}
      out.push('['+esc(a.name||'录音')+']('+(a.aid?'/attachments/'+a.aid:'')+')'+(segs.length?'\n\n'+segs.map(s=>s.text).join('\n'):''))
      break}
+    case 'mapBlock':out.push('['+esc(a.title||a.name||'地图')+'](https://www.google.com/maps?q='+a.lat+','+a.lng+')');break
     case 'mathBlock':out.push('$$\n'+(a.tex||'')+'\n$$');break
     case 'toc':out.push('[TOC]');break
     case 'pageJump':out.push('[['+titleOf(a.target)+']]');break

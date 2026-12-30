@@ -957,8 +957,10 @@ body #marquee,body.dark #marquee{background:#3989d51c;border:0;border-radius:2px
 .recEmptyText{font-size:13px;color:var(--soft);margin-top:8px}
 /* 地图与编辑地点 */
 #mapView{margin:6px 0 0}
-#placeStamp{margin-left:auto;color:var(--soft);font-size:12px;white-space:nowrap;flex:none;border-radius:6px;padding:4px 6px;min-height:28px;max-width:34vw;overflow:hidden;text-overflow:ellipsis}
-#placeStamp:hover{background:var(--hover);color:var(--ink)}
+#placeStamp{margin-left:auto;display:inline-flex;align-items:center;gap:4px;color:var(--muted);background:var(--hover);border:1px solid var(--line);font-size:12px;line-height:1;white-space:nowrap;flex:none;border-radius:999px;padding:5px 10px 5px 8px;min-height:26px;max-width:34vw;overflow:hidden}
+#placeStamp svg{width:13px;height:13px;flex:none;color:var(--soft)}
+#placeStamp span{overflow:hidden;text-overflow:ellipsis}
+#placeStamp:hover{color:var(--ink);border-color:var(--soft)}
 #placeStamp:not([hidden]) + #lastEdited{margin-left:2px}
 #placeStamp:not([hidden]) ~ #save{margin-left:6px}
 @media(max-width:520px){#placeStamp{max-width:30vw}}
@@ -986,3 +988,22 @@ body #marquee,body.dark #marquee{background:#3989d51c;border:0;border-radius:2px
 .mapCard span{font-size:12px;color:var(--muted)}
 .mapCard button{align-self:flex-start;margin-top:4px;min-height:32px;padding:5px 12px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);width:auto}
 .mapCard button:hover{background:var(--hover)}
+/* 内嵌地图块 */
+.mapBlock{margin:8px 0}
+.mapBlockFrame{position:relative;height:320px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--hover)}
+.mapBlockCanvas{position:absolute;inset:0}
+.mapBlockCanvas .mapEmpty{height:100%}
+.mapBlockBar{position:absolute;top:10px;right:10px;z-index:5;display:flex;gap:2px;padding:3px;border-radius:8px;background:var(--pop);border:1px solid var(--line);opacity:0;transition:opacity .15s}
+.mapBlock:hover .mapBlockBar,.mapBlock:focus-within .mapBlockBar{opacity:1}
+@media(hover:none){.mapBlockBar{opacity:1}}
+.mapBlockBar button{width:34px;min-width:34px;height:34px;min-height:34px;display:flex;align-items:center;justify-content:center;border-radius:6px;color:var(--muted);padding:0;background:transparent}
+.mapBlockBar button:hover{background:var(--hover);color:var(--ink)}
+.mapBlockBar button svg{width:17px;height:17px}
+.mapBlockSearch{width:200px;max-width:60vw;height:34px;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:0 8px}
+.mapBlockCaption{display:block;width:100%;border:0;outline:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;text-align:center;padding:7px 12px 2px}
+.mapBlockCaption::placeholder{color:var(--soft)}
+.mapBlockCaption:focus{color:var(--ink)}
+.mapBlock .mapPin{width:22px;height:22px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--focus,#2383e2);border:2px solid #fff;box-shadow:0 2px 8px #0005;cursor:grab}
+.mapBlock .mapboxgl-ctrl-attrib{font-size:10px;background:transparent;color:var(--soft)}
+.mapBlock .mapboxgl-ctrl-attrib a{color:var(--soft)}
+@media(max-width:520px){.mapBlockFrame{height:260px}}

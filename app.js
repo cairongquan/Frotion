@@ -7,7 +7,7 @@ import {parseMarkdown,exportMarkdown} from './markdown.js'
 import {TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,setAlign} from './notion.js'
 import {AttachRef,initAttachments,renderAttachments,chooseAttachments,attachProps,syncAttachments} from './attach.js'
 import {RecordBlock} from './record.js'
-import {recordEditPlace,openMapPage,placeLabel} from './map.js'
+import {recordEditPlace,openMapPage,placeLabel,MapBlock} from './map.js'
 import {Column,Split} from './blocks.js'
 import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon,Map as MapIcon,MapPin} from "lucide"
 import {glyph,setupPicker} from './picker.js'
@@ -145,7 +145,12 @@ function refreshEdited(){
  const placeBtn=$('#placeStamp'),places=Array.isArray(page.places)?page.places:[]
  const last=places[places.length-1]
  if(last){
-  placeBtn.textContent='📍 '+placeLabel(last)
+  const label=placeLabel(last)
+  if(placeBtn.dataset.label!==label){
+   placeBtn.dataset.label=label
+   const span=document.createElement('span');span.textContent=label
+   placeBtn.replaceChildren(createElement(MapPin),span)
+  }
   placeBtn.title='编辑地点历史（'+places.length+' 条）'
   placeBtn.hidden=false
  }else placeBtn.hidden=true
@@ -300,7 +305,7 @@ function openPage(p){
  detach?.();editor?.destroy();page=p;title.value=p.title;layout();nav()
  document.body.classList.remove('open')
  $('#scroll').scrollTop=0
- editor=new Editor({element:$('#edit'),editorProps:(()=>{const mp=mediaProps(()=>editor),ap=attachProps(()=>editor);return{...mp,handlePaste:(v,e)=>ap.handlePaste(v,e)||mp.handlePaste(v,e),handleDrop:(v,e)=>ap.handleDrop(v,e)||mp.handleDrop(v,e),attributes:{spellcheck:'false'}}})(),extensions:[...tables,AttachRef,RecordBlock,TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
+ editor=new Editor({element:$('#edit'),editorProps:(()=>{const mp=mediaProps(()=>editor),ap=attachProps(()=>editor);return{...mp,handlePaste:(v,e)=>ap.handlePaste(v,e)||mp.handlePaste(v,e),handleDrop:(v,e)=>ap.handleDrop(v,e)||mp.handleDrop(v,e),attributes:{spellcheck:'false'}}})(),extensions:[...tables,AttachRef,RecordBlock,MapBlock,TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,BookmarkBlock,pageJump(live,openPage),Snippet,Picture,Column,Split,pageLink(live,p=>p.trash?home('trash'):openPage(p)),StarterKit.configure({codeBlock:false,trailingNode:false,link:{openOnClick:false}}),TaskList,TaskItem.configure({nested:true}),...extensions,Placeholder.configure({showOnlyCurrent:true,placeholder:({node})=>node.type.name==='heading'?'标题': '输入 / 查看命令'})],content:p.doc,
  onUpdate:({editor})=>{p.doc=editor.getJSON();syncAttachments(editor,p);change();clearTimeout(backlinkTimer);backlinkTimer=setTimeout(renderPageFooter,800)}})
  $('#icons').hidden=true; p.doc=editor.getJSON();resize();renderAttachments();renderPageFooter();detach=attach(editor,buttons,live,()=>choosePage(editor,live,page))
 }
