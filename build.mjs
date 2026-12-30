@@ -1,5 +1,5 @@
 import {build} from 'esbuild'
-import {readFileSync,readdirSync,copyFileSync,mkdirSync} from 'node:fs'
+import {readFileSync,readdirSync} from 'node:fs'
 import {icons} from 'lucide'
 const dir='node_modules/@phosphor-icons/core/assets/fill/'
 const fills={}
@@ -20,5 +20,3 @@ await build({
  }}]
 })
 console.log('Built offline:',Object.keys(icons).length,'Lucide names,',Object.keys(fills).length,'Phosphor fills')
-mkdirSync('public/mapbox',{recursive:true})
-for(const f of ['mapbox-gl.js','mapbox-gl.css'])copyFileSync('node_modules/mapbox-gl/dist/'+f,'public/mapbox/'+f)

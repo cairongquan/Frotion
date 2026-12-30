@@ -98,7 +98,7 @@ Remove-Item Env:BOOKMARK_TEST
 - [x] 录音转文字：部署机服务端 Paraformer 本地转写、加载骨架屏、分段文本+时间戳跳播、可编辑/复制/重新转写、展开收起
 - [x] PWA 与桌面应用：manifest+service worker、独立窗口打开
 - [x] 深/浅色主题、快捷键、回收站、搜索、最爱
-- [x] 地图与编辑地点记录：编辑时浏览器定位自动记录（移动 >500m 或城市变化记一条）、页面顶部地点+历史列表、侧栏全屏地图页打点跳页面（Mapbox，深浅色跟随主题）
+- [x] 编辑地点记录：编辑时浏览器定位自动记录坐标与区级地名（移动 >500m 或城市变化记一条）、页面顶部 📍市 区+历史列表（无地图页/地图块）
 
 ### 待实现
 - [ ] Embed 嵌入块（YouTube/B站/Figma 等）
@@ -116,6 +116,6 @@ Remove-Item Env:BOOKMARK_TEST
 - [ ] 录音转写标点恢复（当前 Paraformer 小模型无标点）
 - [ ] 上传音频文件转文字入口
 
-## 地图配置
+## 编辑地点配置
 
-地图与编辑地点记录用 Mapbox。public token（`pk.` 开头）存服务端配置、**不入 git**：环境变量 `MAPBOX_TOKEN`，或数据卷内 `data/mapbox_token` 文件（二选一，环境变量优先）；前端经 `GET /map-config` 获取。未配置时地图页提示未配置、地点只记坐标不记地名，不影响编辑。浏览器定位需安全上下文（https 或 127.0.0.1），拒绝定位不阻塞保存。建议在 Mapbox 后台给 token 加 URL 限制。
+编辑地点逆地理编码用 Mapbox。public token（`pk.` 开头）存服务端配置、**不入 git**：环境变量 `MAPBOX_TOKEN`，或数据卷内 `data/mapbox_token` 文件（二选一，环境变量优先）；浏览器经本站代理 `/mapbox-api/geocoding/…` 逆编码，token 不下发前端。未配置时地点只记坐标不记地名，不影响编辑。浏览器定位需安全上下文（https 或 127.0.0.1），拒绝定位不阻塞保存。建议在 Mapbox 后台给 token 加 URL 限制。

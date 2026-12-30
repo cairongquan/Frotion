@@ -1,4 +1,4 @@
-// 地图与编辑地点回归：距离/记录判定单测 + 合成多地点真渲染。
+// 编辑地点回归：距离/记录判定单测 + 合成地点真渲染（无地图页/地图块）。
 import {chromium} from 'playwright-core'
 import {spawn} from 'node:child_process'
 import {mkdtempSync,copyFileSync,cpSync,readdirSync,existsSync,writeFileSync,mkdirSync} from 'node:fs'
@@ -21,7 +21,6 @@ const dir=mkdtempSync(join(tmpdir(),'folio-map-')),url='http://127.0.0.1:18790'
 copyFileSync('server.py',join(dir,'server.py'))
 cpSync('public',join(dir,'public'),{recursive:true})
 mkdirSync(join(dir,'data'),{recursive:true})
-// 测试用假 token：/map-config 应下发；地图瓦片加载失败也要有降级不崩
 writeFileSync(join(dir,'data','mapbox_token'),process.env.MAPBOX_TOKEN||'pk.test-token')
 const s=spawn('python3',['server.py'],{cwd:dir,env:{...process.env,BIND:'127.0.0.1',PORT:'18790'},stdio:'ignore'})
 const cache=join(homedir(),'.cache/ms-playwright')
@@ -33,8 +32,9 @@ try{
   try{assert.equal((await fetch(url+'/api')).status,200);break}
   catch(e){if(i===49)throw e;await new Promise(r=>setTimeout(r,100))}
  }
- const cfg=await (await fetch(url+'/map-config')).json()
- assert.ok(cfg.token.startsWith('pk.'))
+ assert.equal((await fetch(url+'/map-config')).status,404,'token must not be served')
+ assert.equal((await fetch(url+'/mapbox/mapbox-gl.js')).status,404)
+ assert.equal((await fetch(url+'/mapbox-api/styles/v1/mapbox/dark-v11/static/auto/800x320')).status,404,'tiles proxy removed')
  const doc=t=>({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:t}]}]})
  const now=Date.now()
  const pages=[
@@ -75,29 +75,19 @@ try{
  const after=await (await fetch(url+'/api')).json()
  const p1=after.body.pages.find(x=>x.id==='p1')
  assert.equal(p1.places.length,2,'same place must not duplicate history')
- // 内嵌地图块：标题/工具栏/高度
+ // 旧地图块兼容：只显示地点占位行，不加载地图、不崩
  await p.evaluate(()=>document.querySelector('#rows button[data-page-id="p4"]')?.click())
- await p.waitForSelector('.mapBlockFrame')
- assert.equal(await p.locator('.mapBlockCaption').inputValue(),'公司楼下')
- assert.equal(await p.locator('.mapBlockBar button').count(),6)
- assert.equal(await p.locator('.mapStaticImg').count(),1,'static map default')
- const frameH=await p.locator('.mapBlockFrame').evaluate(e=>e.clientHeight)
- assert.ok(frameH>=260&&frameH<=340,'map block height '+frameH)
- await p.hover('.mapBlockFrame')
- await p.screenshot({path:process.env.MAP_SHOT_BLOCK||join(dir,'map-block.png')})
- // 地图页（假 token 瓦片会失败，验证外壳/标记逻辑不崩；真 token 部署后验）
- await p.click('#mapView')
- await p.waitForSelector('#mapPage:not([hidden]) .mapHead')
- assert.match(await p.locator('.mapSub').innerText(),/3 个页面有编辑地点/)
- await p.waitForTimeout(process.env.MAPBOX_TOKEN?6000:1500)
- if(process.env.MAPBOX_TOKEN)assert.equal(await p.locator('#mapPage .mapPin').count(),3,'map pins incl block')
- await p.screenshot({path:process.env.MAP_SHOT||join(dir,'map-page.png')})
+ await p.waitForSelector('.mapBlockLegacy')
+ assert.match(await p.locator('.mapBlockLegacy').innerText(),/公司楼下/)
+ assert.equal(await p.locator('#mapView').count(),0,'sidebar map button removed')
+ assert.equal(await p.locator('#mapPage').count(),0,'map page removed')
+ assert.equal(await p.locator('.mapStaticImg').count(),0)
+ await p.screenshot({path:process.env.MAP_SHOT_BLOCK||join(dir,'map-legacy.png')})
  // 浅色 + 窄屏
- await p.click('.mapClose')
  await p.click('#theme')
  await p.setViewportSize({width:390,height:800})
  await p.waitForTimeout(400)
- await p.screenshot({path:process.env.MAP_SHOT_NARROW||join(dir,'map-narrow.png')})
+ await p.screenshot({path:process.env.MAP_SHOT_NARROW||join(dir,'place-narrow.png')})
  assert.deepEqual(errors,[],'page errors: '+errors.join('; '))
  console.log('map.test.mjs OK')
 }finally{

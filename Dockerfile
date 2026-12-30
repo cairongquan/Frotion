@@ -11,7 +11,6 @@ COPY public/icons ./public/icons
 COPY public/covers ./public/covers
 COPY public/katex ./public/katex
 COPY --from=build /app/public/app.js ./public/
-COPY --from=build /app/public/mapbox ./public/mapbox
 COPY server.py .
 COPY asr ./asr
 RUN mkdir /app/data && chown 10001 /app/data

@@ -4,7 +4,7 @@
    gzip-encoded response in Cache Storage poisons later hits (the stored
    body is decoded but keeps Content-Encoding: gzip, so the browser fails
    to decode it and the page renders unstyled). */
-const CACHE = 'frotion-assets-v8';
+const CACHE = 'frotion-assets-v9';
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -20,8 +20,7 @@ function isCacheable(url) {
   return url.pathname.startsWith('/icons/') ||
     url.pathname.startsWith('/covers/') ||
     url.pathname.startsWith('/katex/fonts/') ||
-    url.pathname.startsWith('/mapbox-api/v4/') ||
-    url.pathname.startsWith('/mapbox-api/fonts/');
+    false;
 }
 
 self.addEventListener('fetch', (event) => {

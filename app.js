@@ -7,9 +7,9 @@ import {parseMarkdown,exportMarkdown} from './markdown.js'
 import {TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,setAlign} from './notion.js'
 import {AttachRef,initAttachments,renderAttachments,chooseAttachments,attachProps,syncAttachments} from './attach.js'
 import {RecordBlock} from './record.js'
-import {recordEditPlace,openMapPage,placeLabel,MapBlock} from './map.js'
+import {recordEditPlace,placeLabel,MapBlock} from './map.js'
 import {Column,Split} from './blocks.js'
-import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon,Map as MapIcon,MapPin} from "lucide"
+import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon} from "lucide"
 import {glyph,setupPicker} from './picker.js'
 import {extensions,attach} from './writing.js'
 import {Editor} from '@tiptap/core'
@@ -275,7 +275,7 @@ function theme(dark){
  $('#theme').replaceChildren(createElement(dark?Sun:Moon))
 }
 theme(localStorage.appearance!=='light')
-$('#theme').onclick=()=>{const dark=!document.body.classList.contains('dark');theme(dark);localStorage.appearance=dark?'dark':'light';$('#mapPage')._setMapTheme?.(dark)}
+$('#theme').onclick=()=>{const dark=!document.body.classList.contains('dark');theme(dark);localStorage.appearance=dark?'dark':'light'}
 const showCover=coverControls(()=>page,()=>{layout();change()})
 initAttachments({page:()=>page,editor:()=>editor,change})
 function layout(){
@@ -395,10 +395,6 @@ document.addEventListener('click',e=>{
  if(!e.composedPath().includes(document.querySelector('#icons'))&&!e.target.closest('#symbol,#addIcon'))$('#icons').hidden=true
  if(!e.target.closest('aside,#toggle'))document.body.classList.remove('open')
 })
-bind('#mapView',MapIcon,async()=>{
- const box=$('#mapPage');box.hidden=false;document.body.classList.remove('open')
- await openMapPage({pages:live(),openPage,container:box,onClose:()=>{box.hidden=true;box.replaceChildren()}})
-})
 $('#placeStamp').onclick=()=>{
  const box=$('#placeHistory'),places=Array.isArray(page?.places)?[...page.places].reverse():[]
  box.replaceChildren()
@@ -413,7 +409,7 @@ $('#placeStamp').onclick=()=>{
  box.hidden=!box.hidden
 }
 document.addEventListener('click',e=>{if(!e.target.closest('#placeStamp,#placeHistory'))$('#placeHistory').hidden=true})
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#placeHistory').hidden=true;const mp=$('#mapPage');if(!mp.hidden){mp.hidden=true;mp.replaceChildren()}}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#placeHistory').hidden=true})
 async function load(){
  try{
   const r=await api()
