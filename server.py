@@ -342,7 +342,7 @@ class Handler(BaseHTTPRequestHandler):
         # 由服务端转发 Mapbox 样式/瓦片/字体/逆编码，浏览器只连本站。
         # 瓦片/字体/样式走磁盘缓存 + 上游连接池复用 + gzip 透传，
         # 响应带长缓存头让浏览器与 Cloudflare 边缘都缓存。
-        if not re.fullmatch(r'(styles|v4|fonts|geocoding)/[A-Za-z0-9_.,/@%+=-]+',rest):
+        if not re.fullmatch(r'(styles|v4|fonts|geocoding)/[A-Za-z0-9_.,/@%+=()-]+',rest):
             return self.send(404,None)
         query=urlsplit(self.path).query
         params=[p for p in query.split('&') if p and not p.startswith('access_token=')]

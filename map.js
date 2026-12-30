@@ -1,15 +1,35 @@
 // 地图与编辑地点记录：浏览器定位（安全上下文）+ Mapbox 逆地理编码 + 全屏地图页 + 内嵌地图块。
 // token 由服务端 /map-config 下发（服务端配置，不入 git）；无 token 时静默降级。
 import {Node} from '@tiptap/core'
-import {createElement,Search,LocateFixed,Plus,Minus,Trash2} from 'lucide'
+import {createElement,Search,LocateFixed,Plus,Minus,Trash2,Maximize2} from 'lucide'
 const el=t=>document.createElement(t)
-// 瓦片/样式/字体经本站服务端代理，设备直连 Mapbox 不通也能加载
-const proxyRequest=dark=>url=>{
- if(url.startsWith('https://api.mapbox.com/'))
-  return {url:'/mapbox-api/'+url.slice('https://api.mapbox.com/'.length)}
- if(url.startsWith('https://events.mapbox.com/'))
-  return {url:'/mapbox-api/styles/v1/mapbox/'+(dark?'dark-v11':'light-v11')}
- return {url}
+// 底图走 CARTO CDN 栅格瓦片：浏览器直连边缘节点（实测 ~0.3s/瓦片），
+// 不再经本站代理拉 Mapbox 矢量样式+几十个瓦片（样式单请求就 ~2.7s，地图打不开）。
+// Mapbox 只保留逆地理编码/搜索（单请求，走本站代理）。
+export function basemapStyle(dark,proxied=false){
+ const kind=dark?'dark_all':'light_all'
+ return {version:8,
+  sources:{carto:{type:'raster',tileSize:256,maxzoom:20,
+   tiles:proxied?['/mapbox-api/styles/v1/mapbox/'+(dark?'dark-v11':'light-v11')+'/tiles/256/{z}/{x}/{y}@2x']
+    :['a','b','c','d'].map(x=>`https://${x}.basemaps.cartocdn.com/${kind}/{z}/{x}/{y}@2x.png`),
+   attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/">CARTO</a>'}},
+  layers:[{id:'bg',type:'background',paint:{'background-color':dark?'#1a1a1a':'#f2efe9'}},
+          {id:'carto',type:'raster',source:'carto'}]}
+}
+// 加载骨架：地图 load 前盖一层，超时/失败给重试按钮，不再空白深灰干等
+function mapOverlay(host,retry){
+ const box=el('div');box.className='mapLoading'
+ box.innerHTML='<span class="mapSpinner" aria-hidden="true"></span><span>地图加载中…</span>'
+ host.append(box)
+ const timer=setTimeout(()=>{if(!box.isConnected)return
+  box.innerHTML='<span>地图加载超时</span>'
+  const b=el('button');b.type='button';b.textContent='重试';b.className='mapRetry'
+  b.onclick=()=>{box.remove();retry()};box.append(b)},15000)
+ return {done(){clearTimeout(timer);box.remove()},
+         fail(msg){clearTimeout(timer);if(!box.isConnected)host.append(box)
+          box.innerHTML='<span>'+msg+'</span>'
+          const b=el('button');b.type='button';b.textContent='重试';b.className='mapRetry'
+          b.onclick=()=>{box.remove();retry()};box.append(b)}}
 }
 async function reverseName(lat,lng){
  try{
@@ -110,30 +130,46 @@ export async function openMapPage({pages,openPage,container,onClose}){
  close.setAttribute('aria-label','关闭地图')
  head.append(title,sub,close);container.append(head)
  const canvas=document.createElement('div');canvas.className='mapCanvas';container.append(canvas)
- let map=null
- const cleanup=()=>{map?.remove();map=null;onClose?.()}
+ let map=null,dead=false
+ const cleanup=()=>{dead=true;map?.remove();map=null;onClose?.()}
  close.onclick=cleanup
- if(!token){
-  canvas.innerHTML='<div class="mapEmpty">地图未配置 Mapbox token，见 README 配置说明。</div>'
-  return cleanup
- }
  if(!points.length){
   canvas.innerHTML='<div class="mapEmpty">还没有地点记录。在 https 打开并编辑任意页面，允许定位后这里会出现标记。</div>'
  }
+ // 静态预览秒开：一次 Static Images 请求带全部标记，点开才加载交互 GL；
+ // 空闲时预热 GL 脚本，点击后几乎无等待。
+ const dark0=document.body.classList.contains('dark')
+ if(points.length){
+  const pins=points.slice(0,50).map(({place})=>'pin-s+2383e2('+place.lng+','+place.lat+')').join(',')
+  const img=el('img');img.className='mapStaticImg';img.alt='地图预览';img.draggable=false
+  img.src='/mapbox-api/styles/v1/mapbox/'+(dark0?'dark-v11':'light-v11')+'/static/'+pins+'/auto/1024x640'
+  const hint=el('span');hint.className='mapStaticHint';hint.textContent='点击加载交互地图'
+  canvas.append(img,hint)
+  canvas.style.cursor='pointer'
+  canvas.onclick=()=>{canvas.onclick=null;canvas.style.cursor='';initInteractive()}
+  ;(window.requestIdleCallback||(f=>setTimeout(f,800)))(()=>{if(!dead)loadMapbox().catch(()=>{})})
+  return cleanup
+ }
+ return initInteractive()
+ async function initInteractive(){
+ canvas.replaceChildren()
+ const overlay=mapOverlay(canvas,()=>{cleanup();openMapPage({pages,openPage,container,onClose})})
  try{
   const mapboxgl=await loadMapbox()
-  mapboxgl.accessToken=token
+  mapboxgl.accessToken=token||'pk.none'
   if(mapboxgl.supported&&!mapboxgl.supported())
    throw new Error('当前浏览器不支持 WebGL，地图无法渲染')
   const dark=document.body.classList.contains('dark')
   map=new mapboxgl.Map({
    container:canvas,
-   // 瓦片/样式/字体经本站服务端代理，设备直连 Mapbox 不通也能加载
-   transformRequest:proxyRequest(dark),
-   style:'mapbox://styles/mapbox/'+(dark?'dark-v11':'light-v11'),
+   style:basemapStyle(dark),
    center:points.length?[points[0].place.lng,points[0].place.lat]:[114.06,22.55],
    zoom:points.length?12.5:4,attributionControl:true,
    failIfMajorPerformanceCaveat:false,collectResourceTiming:false})
+  let loaded=false
+  map.on('load',()=>{loaded=true;overlay.done()})
+  setTimeout(()=>{if(!loaded&&map)map.setStyle(basemapStyle(dark,true))},6000)
+  map.on('idle',()=>{if(!loaded){loaded=true;overlay.done()}})
   map.on('error',e=>console.warn('map error',e?.error?.message||e))
   map.addControl(new mapboxgl.NavigationControl({showCompass:false}),'top-right')
   const bounds=new mapboxgl.LngLatBounds()
@@ -152,11 +188,10 @@ export async function openMapPage({pages,openPage,container,onClose}){
     .setPopup(new mapboxgl.Popup({offset:18,closeButton:false}).setDOMContent(card)).addTo(map)
   }
   if(points.length>1)map.fitBounds(bounds,{padding:60,maxZoom:13})
-  container._setMapTheme=d=>map?.setStyle('mapbox://styles/mapbox/'+(d?'dark-v11':'light-v11'))
- }catch(e){
-  canvas.innerHTML='<div class="mapEmpty">地图加载失败：'+(e?.message||e||'未知错误')+'<br>刷新页面重试，仍失败把这行字发我。</div>'
- }
+  container._setMapTheme=d=>map?.setStyle(basemapStyle(d))
+ }catch(e){overlay.fail('地图加载失败：'+(e?.message||e||'未知错误'))}
  return cleanup
+ }
 }
 
 /* ---------- 内嵌地图块 ---------- */
@@ -173,7 +208,7 @@ export const MapBlock=Node.create({
  renderHTML:({node})=>['div',{'data-map-block':'','data-lat':node.attrs.lat,'data-lng':node.attrs.lng,'data-name':node.attrs.name,'data-title':node.attrs.title,'data-zoom':node.attrs.zoom,class:'mapBlock'},node.attrs.title||node.attrs.name||'地图'],
  renderText:({node})=>node.attrs.title||node.attrs.name||'地图',
  addNodeView(){return ({node,editor,getPos})=>{
-  let current=node,dead=false,map=null,marker=null,searchOpen=false
+  let current=node,dead=false,map=null,marker=null,searchOpen=false,interactive=false
   const dom=el('div');dom.className='mapBlock';dom.contentEditable='false'
   const frame=el('div');frame.className='mapBlockFrame'
   const canvas=el('div');canvas.className='mapBlockCanvas'
@@ -187,6 +222,25 @@ export const MapBlock=Node.create({
   const tool=(icon,label,fn)=>{
    const b=el('button');b.type='button';b.title=b.ariaLabel=label
    b.append(createElement(icon));b.onclick=e=>{e.preventDefault();fn()};return b
+  }
+  // 默认静态图：Mapbox Static Images 一次请求（服务端代理+磁盘缓存），
+  // 点击地图/展开按钮才加载交互 Mapbox GL，避免每块几十个瓦片请求。
+  function staticUrl(){
+   const dark=document.body.classList.contains('dark')
+   const lat=current.attrs.lat||22.5431,lng=current.attrs.lng||114.0577
+   const zoom=Math.min(18,Math.max(3,current.attrs.zoom||13))
+   return '/mapbox-api/styles/v1/mapbox/'+(dark?'dark-v11':'light-v11')+
+    '/static/pin-s+2383e2('+lng+','+lat+')/'+lng+','+lat+','+zoom+',0/800x320'
+  }
+  function renderStatic(){
+   if(interactive)return
+   canvas.replaceChildren()
+   const img=el('img');img.className='mapStaticImg';img.alt=current.attrs.title||current.attrs.name||'地图'
+   img.loading='lazy';img.decoding='async';img.draggable=false
+   const hint=el('span');hint.className='mapStaticHint';hint.textContent='点击交互'
+   img.onerror=()=>{hint.textContent='地图加载失败，点击重试'}
+   img.src=staticUrl()
+   canvas.append(img,hint)
   }
   async function setPlace(lat,lng,name){
    const placeName=name||await reverseName(lat,lng)
@@ -221,30 +275,35 @@ export const MapBlock=Node.create({
    bar.append(
     tool(Search,'搜索地点',()=>{searchOpen=true;renderBar()}),
     tool(LocateFixed,'定位当前',locate),
-    tool(Plus,'放大',()=>map?.zoomIn()),
-    tool(Minus,'缩小',()=>map?.zoomOut()),
+    ...(interactive?[]:[tool(Maximize2,'交互地图',()=>initInteractive())]),
+    tool(Plus,'放大',()=>interactive?map?.zoomIn():patchMap(editor,getPos,current,{zoom:Math.min(18,(current.attrs.zoom||13)+1)})),
+    tool(Minus,'缩小',()=>interactive?map?.zoomOut():patchMap(editor,getPos,current,{zoom:Math.max(3,(current.attrs.zoom||13)-1)})),
     tool(Trash2,'删除地图',()=>{
      const pos=getPos();if(pos==null)return
      editor.view.dispatch(editor.state.tr.delete(pos,pos+current.nodeSize))
     }))
   }
-  async function init(){
-   renderBar()
+  async function initInteractive(){
+   if(interactive||dead)return
+   interactive=true;renderBar();canvas.replaceChildren()
+   const overlay=mapOverlay(frame,()=>{map?.remove();map=null;interactive=false;initInteractive()})
    const token=await mapToken()
-   if(dead)return
-   if(!token){canvas.innerHTML='<div class="mapEmpty">地图未配置 Mapbox token，见 README 配置说明。</div>';return}
+   if(dead){overlay.done();return}
    try{
-    const mapboxgl=await loadMapbox();if(dead)return
-    mapboxgl.accessToken=token
+    const mapboxgl=await loadMapbox();if(dead){overlay.done();return}
+    mapboxgl.accessToken=token||'pk.none'
     if(mapboxgl.supported&&!mapboxgl.supported())throw new Error('当前浏览器不支持 WebGL')
     const dark=document.body.classList.contains('dark')
     const has=current.attrs.lat&&current.attrs.lng
     map=new mapboxgl.Map({container:canvas,
-     transformRequest:proxyRequest(dark),
-     style:'mapbox://styles/mapbox/'+(dark?'dark-v11':'light-v11'),
+     style:basemapStyle(dark),
      center:has?[current.attrs.lng,current.attrs.lat]:[114.0577,22.5431],
      zoom:current.attrs.zoom||13,attributionControl:true,
      failIfMajorPerformanceCaveat:false,collectResourceTiming:false})
+    let loaded=false
+    map.on('load',()=>{loaded=true;overlay.done()})
+    setTimeout(()=>{if(!loaded&&map&&!dead)map.setStyle(basemapStyle(dark,true))},6000)
+    map.on('idle',()=>{if(!loaded){loaded=true;overlay.done()}})
     map.on('error',e=>console.warn('map block error',e?.error?.message||e))
     map.scrollZoom.disable()
     const pin=el('div');pin.className='mapPin'
@@ -254,17 +313,18 @@ export const MapBlock=Node.create({
     map.on('click',e=>{marker.setLngLat(e.lngLat);setPlace(e.lngLat.lat,e.lngLat.lng)})
     map.on('zoomend',()=>patchMap(editor,getPos,current,{zoom:Math.round(map.getZoom())}))
     if(!has)locate()
-   }catch(e){
-    canvas.innerHTML='<div class="mapEmpty">地图加载失败：'+(e?.message||e)+'</div>'
-   }
+   }catch(e){overlay.fail('地图加载失败：'+(e?.message||e))}
   }
-  init()
+  frame.onclick=e=>{if(!interactive&&!e.target.closest('.mapBlockBar'))initInteractive()}
+  renderBar();renderStatic()
+  if(!(current.attrs.lat&&current.attrs.lng))locate()
   return {dom,stopEvent:()=>true,ignoreMutation:()=>true,
    update(next){
     if(next.type!==current.type)return false
     const moved=next.attrs.lat!==current.attrs.lat||next.attrs.lng!==current.attrs.lng
     current=next
     if(document.activeElement!==caption)caption.value=current.attrs.title||''
+    if(!interactive&&(moved||next.attrs.zoom!==undefined))renderStatic()
     if(map&&moved&&current.attrs.lat){
      marker?.setLngLat([current.attrs.lng,current.attrs.lat])
      map.easeTo({center:[current.attrs.lng,current.attrs.lat]})

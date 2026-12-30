@@ -149,7 +149,7 @@ function refreshEdited(){
   if(placeBtn.dataset.label!==label){
    placeBtn.dataset.label=label
    const span=document.createElement('span');span.textContent=label
-   placeBtn.replaceChildren(createElement(MapPin),span)
+   placeBtn.replaceChildren(document.createTextNode('📍'),span)
   }
   placeBtn.title='编辑地点历史（'+places.length+' 条）'
   placeBtn.hidden=false
