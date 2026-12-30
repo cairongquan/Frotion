@@ -1,7 +1,7 @@
 /* Frotion service worker: static shell cache only.
    API / media / attachments are never cached, so note data is always fresh. */
-const CACHE = 'frotion-shell-v4';
-const SHELL = ['/', '/style.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'frotion-shell-v5';
+const SHELL = ['/', '/app.js', '/style.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -24,7 +24,11 @@ function isStatic(url) {
     url.pathname === '/manifest.webmanifest' ||
     url.pathname.startsWith('/icons/') ||
     url.pathname.startsWith('/covers/') ||
-    url.pathname.startsWith('/katex/');
+    url.pathname.startsWith('/katex/') ||
+    url.pathname.startsWith('/mapbox/') ||
+    url.pathname.startsWith('/mapbox-api/v4/') ||
+    url.pathname.startsWith('/mapbox-api/fonts/') ||
+    url.pathname.startsWith('/mapbox-api/styles/');
 }
 
 self.addEventListener('fetch', (event) => {
@@ -38,9 +42,12 @@ self.addEventListener('fetch', (event) => {
       url.pathname.startsWith('/attachments')) return;
   if (!isStatic(url)) return;
 
-  const immutable = url.pathname.startsWith('/covers/') ||
+  const immutable = url.searchParams.has('v') ||
+    url.pathname.startsWith('/covers/') ||
     url.pathname.startsWith('/katex/') ||
-    url.pathname.startsWith('/icons/');
+    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/mapbox/') ||
+    url.pathname.startsWith('/mapbox-api/');
 
   if (immutable) {
     // Cache-first for versioned/immutable assets (cover thumbs, fonts, icons).

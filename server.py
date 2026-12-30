@@ -17,9 +17,25 @@ with closing(sqlite3.connect(db)) as c:
     c.commit()
 
 script = (root / 'public' / 'app.js').read_bytes()
-compressed = gzip.compress(script, compresslevel=4)
+compressed = gzip.compress(script, compresslevel=9)
+# Precompressed + content-hashed static assets for immutable long caching
+# (browser + Cloudflare edge), so repeat visits never hit the origin.
+def _asset(rel):
+    raw=(root/'public'/rel).read_bytes()
+    return dict(raw=raw,gz=gzip.compress(raw,compresslevel=9),
+                hash=hashlib.sha256(raw).hexdigest()[:12])
+ASSETS={rel:_asset(rel) for rel in
+        ('app.js','style.css','sw.js','manifest.webmanifest',
+         'mapbox/mapbox-gl.js','mapbox/mapbox-gl.css','katex/katex.min.css')
+        if (root/'public'/rel).is_file()}
+_index=(root/'public'/'index.html').read_bytes()
+for _rel in ('app.js','style.css'):
+    if _rel in ASSETS:
+        _index=_index.replace(('/'+_rel+'"').encode(),
+                              ('/'+_rel+'?v='+ASSETS[_rel]['hash']+'"').encode())
+INDEX=dict(raw=_index,gz=gzip.compress(_index,compresslevel=9))
 
-import base64, http.client, ipaddress, socket, ssl, threading, time
+import base64, http.client, ipaddress, queue, socket, ssl, threading, time
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urljoin, quote, parse_qs
 
@@ -178,16 +194,40 @@ def run_transcribe(aid):
         except Exception as e:
             job.update(state='error',error=str(e)[:200])
 
+MAPBOX_POOL=queue.Queue(maxsize=8)
+_prune_lock=threading.Lock(); _prune_last=[0]
+def prune_mapbox_cache(cdir,cap=512*1024*1024):
+    now=time.time()
+    if now-_prune_last[0]<3600 or not _prune_lock.acquire(False): return
+    _prune_last[0]=now
+    try:
+        files=sorted((f for f in cdir.iterdir() if not f.name.endswith('.json')),
+                     key=lambda f:f.stat().st_mtime)
+        total=sum(f.stat().st_size for f in files)
+        for f in files:
+            if total<=cap: break
+            total-=f.stat().st_size
+            f.unlink(missing_ok=True)
+            (cdir/(f.name+'.json')).unlink(missing_ok=True)
+    except OSError: pass
+    finally: _prune_lock.release()
+
 class Handler(BaseHTTPRequestHandler):
-    def send(self, status, value, mime='application/json', cache='no-store'):
+    protocol_version='HTTP/1.1'
+    def send(self, status, value, mime='application/json', cache='no-store', encoding=None):
         raw = value if isinstance(value,bytes) else json.dumps(value,ensure_ascii=False).encode()
+        if encoding is None and len(raw)>2048 and 'gzip' in self.headers.get('Accept-Encoding','') \
+           and mime.split(';')[0] in ('application/json','text/html','text/javascript','text/css','application/manifest+json','image/svg+xml'):
+            raw=gzip.compress(raw,compresslevel=6); encoding='gzip'
         self.send_response(status)
         self.send_header('Content-Type',mime)
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Cache-Control',cache)
+        if encoding:
+            self.send_header('Content-Encoding',encoding)
+            self.send_header('Vary','Accept-Encoding')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; worker-src 'self' blob:; child-src blob:; connect-src 'self' https:; img-src 'self' data: blob: https:; media-src 'self' https: blob:; frame-src 'self' https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-        if raw is compressed: self.send_header('Content-Encoding','gzip')
         self.end_headers()
         self.wfile.write(raw)
 
@@ -286,33 +326,91 @@ class Handler(BaseHTTPRequestHandler):
             c.commit()
         self.send(200,dict(id=key))
 
+
+    def send_asset(self,rel,mime):
+        a=ASSETS.get(rel)
+        if not a: return self.send(404,None)
+        q=parse_qs(urlsplit(self.path).query)
+        cache=('public, max-age=31536000, immutable' if q.get('v',[''])[0]==a['hash']
+               else 'public, max-age=300')
+        if 'gzip' in self.headers.get('Accept-Encoding',''):
+            return self.send(200,a['gz'],mime,cache,encoding='gzip')
+        return self.send(200,a['raw'],mime,cache)
+
     def mapbox_proxy(self,rest):
         # 浏览器直连 api.mapbox.com 在部分网络下不通（瓦片加载失败），
         # 由服务端转发 Mapbox 样式/瓦片/字体/逆编码，浏览器只连本站。
+        # 瓦片/字体/样式走磁盘缓存 + 上游连接池复用 + gzip 透传，
+        # 响应带长缓存头让浏览器与 Cloudflare 边缘都缓存。
         if not re.fullmatch(r'(styles|v4|fonts|geocoding)/[A-Za-z0-9_.,/@%+=-]+',rest):
             return self.send(404,None)
+        query=urlsplit(self.path).query
+        params=[p for p in query.split('&') if p and not p.startswith('access_token=')]
+        kind=rest.split('/')[0]
+        ttl={'v4':604800,'fonts':604800,'styles':86400}.get(kind,0)
+        cache_hdr=('public, max-age=%d, s-maxage=%d, immutable'%(ttl,ttl) if ttl
+                   else 'public, max-age=300')
+        key=hashlib.sha256((rest+'?'+'&'.join(sorted(params))).encode()).hexdigest()
+        cdir=data/'mapbox-cache'; cbody=cdir/key; cmeta=cdir/(key+'.json')
+        accept_gzip='gzip' in self.headers.get('Accept-Encoding','')
+        def serve_cached():
+            try:
+                meta=json.loads(cmeta.read_text()); raw=cbody.read_bytes()
+            except (OSError,ValueError):
+                return False
+            enc=meta.get('encoding')
+            if enc=='gzip' and not accept_gzip:
+                raw=gzip.decompress(raw); enc=None
+            self.send(200,raw,meta.get('mime','application/octet-stream'),cache_hdr,encoding=enc)
+            return True
+        if ttl and cbody.is_file() and cmeta.is_file() \
+           and time.time()-cbody.stat().st_mtime<ttl:
+            if serve_cached(): return
         token=os.environ.get('MAPBOX_TOKEN','').strip()
         if not token:
             f=data/'mapbox_token'
             token=f.read_text().strip() if f.is_file() else ''
         if not token: return self.send(503,dict(error='mapbox token not configured'))
-        query=urlsplit(self.path).query
-        params=[p for p in query.split('&') if p and not p.startswith('access_token=')]
-        params.append('access_token='+quote(token,safe=''))
-        path='/'+rest+'?'+'&'.join(params)
-        try:
-            conn=http.client.HTTPSConnection('api.mapbox.com',443,timeout=20,
-                context=ssl.create_default_context())
-            with closing(conn):
+        path='/'+rest+'?'+'&'.join(params+['access_token='+quote(token,safe='')])
+        raw=mime=enc=None; status=502
+        for attempt in range(2):
+            conn=None
+            try:
+                try: conn=MAPBOX_POOL.get_nowait()
+                except queue.Empty:
+                    conn=http.client.HTTPSConnection('api.mapbox.com',443,timeout=20,
+                        context=ssl.create_default_context())
                 conn.request('GET',path,headers={'User-Agent':'Frotion/1.1 map proxy',
-                    'Accept-Encoding':'identity','Connection':'close'})
+                    'Accept-Encoding':'gzip','Connection':'keep-alive'})
                 with conn.getresponse() as res:
-                    raw=res.read(16*1024*1024)
+                    raw=res.read(16*1024*1024); status=res.status
                     mime=res.getheader('Content-Type','application/octet-stream').split(';')[0]
-                    cache=res.getheader('Cache-Control','public, max-age=3600')
-                    return self.send(res.status,raw,mime,cache)
-        except Exception:
+                    enc=res.getheader('Content-Encoding')
+                    reusable=not res.will_close
+                if reusable:
+                    try: MAPBOX_POOL.put_nowait(conn)
+                    except queue.Full: conn.close()
+                else: conn.close()
+                break
+            except Exception:
+                if conn:
+                    try: conn.close()
+                    except Exception: pass
+                raw=None
+        if raw is None:
+            if ttl and serve_cached(): return  # stale-if-error
             return self.send(502,dict(error='mapbox upstream unreachable'))
+        if ttl and status==200:
+            try:
+                cdir.mkdir(exist_ok=True)
+                tmp=cdir/(key+'.tmp'+str(threading.get_ident()))
+                tmp.write_bytes(raw); os.replace(tmp,cbody)
+                cmeta.write_text(json.dumps(dict(mime=mime,encoding=enc)))
+                prune_mapbox_cache(cdir)
+            except OSError: pass
+        if enc=='gzip' and not accept_gzip:
+            raw=gzip.decompress(raw); enc=None
+        return self.send(status,raw,mime,cache_hdr if status==200 else 'no-store',encoding=enc)
 
     def do_GET(self):
         if self.path.startswith('/mapbox-api/'):
@@ -370,35 +468,38 @@ class Handler(BaseHTTPRequestHandler):
                     if not chunk: break
                     self.wfile.write(chunk); remaining-=len(chunk)
             return
-        if self.path in ('/mapbox/mapbox-gl.js','/mapbox/mapbox-gl.css'):
-            target=root/'public'/self.path[1:]
-            if not target.is_file(): return self.send(404,None)
-            mime='text/javascript' if self.path.endswith('.js') else 'text/css'
-            return self.send(200,target.read_bytes(),mime,'public, max-age=604800, immutable')
+        if urlsplit(self.path).path in ('/mapbox/mapbox-gl.js','/mapbox/mapbox-gl.css'):
+            mime='text/javascript' if urlsplit(self.path).path.endswith('.js') else 'text/css'
+            return self.send_asset(urlsplit(self.path).path[1:],mime)
         km=re.fullmatch(r'/katex/(katex\.min\.css|fonts/[A-Za-z0-9_.-]+\.(woff2|woff|ttf))',self.path)
         if km:
             target=root/'public'/'katex'/km.group(1)
             if not target.is_file(): return self.send(404,None)
             mime='text/css' if km.group(1).endswith('.css') else 'font/'+km.group(2)
-            return self.send(200,target.read_bytes(),mime,'public, max-age=604800, immutable')
+            if km.group(1)=='katex.min.css': return self.send_asset('katex/katex.min.css',mime)
+            return self.send(200,target.read_bytes(),mime,'public, max-age=31536000, immutable')
         if re.fullmatch('/media/[a-f0-9]{64}',self.path):
             with closing(sqlite3.connect(db)) as c:
                 row=c.execute('SELECT data,mime FROM media WHERE id=?',(self.path[7:],)).fetchone()
             if not row: return self.send(404,None)
             return self.send(200,*row)
         if re.fullmatch(r'/covers/(cover|thumb)-(0[1-9]|[1-9][0-9]|100)\.jpg',self.path):
-            return self.send(200,(root/'public'/self.path[1:]).read_bytes(),'image/jpeg','public, max-age=604800, immutable')
+            return self.send(200,(root/'public'/self.path[1:]).read_bytes(),'image/jpeg','public, max-age=31536000, immutable')
         if self.path=='/favicon.ico':
             icon=root/'public'/'icons'/'icon-192.png'
             return self.send(200,icon.read_bytes(),'image/png','public, max-age=604800') if icon.is_file() else self.send(204,b'')
         if re.fullmatch(r'/icons/icon-(192|512)\.png',self.path):
             return self.send(200,(root/'public'/self.path[1:]).read_bytes(),'image/png','public, max-age=604800, immutable')
-        files={'/':('index.html','text/html; charset=utf-8'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript')}
-        if self.path in files:
-            name,mime=files[self.path]
-            if name=='app.js' and 'gzip' in self.headers.get('Accept-Encoding',''):
-                return self.send(200,compressed,mime)
-            return self.send(200,(root/'public'/name).read_bytes(),mime)
+        _path=urlsplit(self.path).path
+        if _path=='/':
+            if 'gzip' in self.headers.get('Accept-Encoding',''):
+                return self.send(200,INDEX['gz'],'text/html; charset=utf-8','no-cache',encoding='gzip')
+            return self.send(200,INDEX['raw'],'text/html; charset=utf-8','no-cache')
+        files={'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript')}
+        if _path in files:
+            name,mime=files[_path]
+            if name=='sw.js': return self.send_asset(name,mime) if False else self.send(200,ASSETS[name]['gz'] if 'gzip' in self.headers.get('Accept-Encoding','') else ASSETS[name]['raw'],mime,'no-cache',encoding='gzip' if 'gzip' in self.headers.get('Accept-Encoding','') else None)
+            return self.send_asset(name,mime)
         if self.path=='/map-config':
             token=os.getenv('MAPBOX_TOKEN','').strip()
             if not token:
