@@ -1,5 +1,7 @@
 # Frotion · 自托管块编辑器
 
+生产部署运维（域名/https/DDNS/证书/部署流程/故障排查）见 [docs/OPS.md](docs/OPS.md)。
+
 用于可信局域网的个人笔记应用。默认免登录，可连接服务的设备均可读写。Windows 本地预览：Node 20、Python 3.10+、Edge，运行 preview.cmd，直接进入工作区；仅监听回环。关闭窗口停止，数据保留在 data/folio.sqlite。改前端后重新 npm run build。
 
 ## Docker Compose（未实机验证）
