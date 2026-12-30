@@ -17,3 +17,4 @@ asr/sherpa-onnx-*
 asr/tokens.txt
 asr/lib/
 public/mapbox/
+public/chunk-*.js

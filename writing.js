@@ -8,7 +8,7 @@ import {Paperclip,ListTree,Clapperboard,AudioLines,Sigma,Calendar,Mic,ChevronRig
 import {insertRecord} from './record.js'
 import {insertToc,insertMedia,insertMath,insertInlineMath,insertToggleHeading,insertDate} from './notion.js'
 import {Image as Photo,FileText,Columns2} from 'lucide'
-import {findEmoji} from './picker.js'
+import {findEmoji,loadPickerData} from './picker.js'
 import {Node} from '@tiptap/core'
 import {Details,DetailsSummary,DetailsContent} from '@tiptap/extension-details'
 import {TextStyle,Color} from '@tiptap/extension-text-style'
@@ -139,7 +139,7 @@ export function attach(ed,buttons,pages,linkPage){
   items=inline?findEmoji(filter.slice(1)).map(([face,label])=>[label,document.createTextNode(face),()=>ed.chain().focus().insertContent(face).run()]):blocks.filter(([name],i)=>(name!=='提示框'||filter.toLowerCase()==='callout')&&(name+' '+hints[i]).includes(filter.toLowerCase()))
   if(ref)items=pages().filter(p=>(p.title||'无标题').toLowerCase().includes(filter.slice(1).toLowerCase())).slice(0,18)
    .map(p=>[p.title||'无标题',createElement(FileText),()=>ed.chain().focus().insertContent({type:'pageLink',attrs:{target:p.id}}).run()])
-  if(!items.length){menu.hidden=true;slash=null;return}
+  if(!items.length){if(inline&&filter.length>1)loadPickerData().then(()=>{if(slash||menu.hidden)commands(from,to,filter)});menu.hidden=true;slash=null;return}
   if(!slash||slash.filter!==filter||slash.from!==from){
    active=0;menu.replaceChildren()
    const small=document.createElement('small');small.textContent=ref?'引用页面':inline?'插入表情':'基础内容块';menu.append(small)

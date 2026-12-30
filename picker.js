@@ -1,6 +1,4 @@
-import {icons as lines,Star as PinStar} from 'lucide'
-import solid from 'folio:solid'
-import emoji from 'emojibase-data/zh/compact.json'
+import {Star as PinStar} from 'lucide'
 import {createElement,Search,Shuffle,Book,BookOpen,BookMarked,Notebook,NotebookPen,Library,Bookmark,FileText,Files,Folder,FolderOpen,Archive,Inbox,Paperclip,PenLine,Feather,ClipboardList,ListChecks,SquareCheck,Calendar,CalendarDays,Clock,AlarmClock,Timer,Hourglass,Target,Flag,Milestone,Map,MapPin,Compass,Globe,Plane,Car,Bike,Ship,Train,House,Building,Briefcase,Presentation,ChartPie,ChartColumn,TrendingUp,Wallet,CreditCard,Coins,Calculator,Database,Table,Columns3,LayoutGrid,Layers,Box,Package,Tag,Tags,Star,Heart,ThumbsUp,Smile,User,Users,Contact,MessageCircle,MessagesSquare,Mail,Send,Phone,Bell,AtSign,Hash,Link,Lightbulb,Zap,Flame,Rocket,Brain,GraduationCap,School,Palette,Brush,Camera,Image as Picture,Video,Music,Headphones,Mic,Film,Gamepad2,Trophy,Crown,Medal,Gift,Cake,Coffee,Utensils,Apple,Pizza,Sun,Moon,Cloud,Rainbow,Snowflake,Umbrella,Mountain,Trees,Leaf,Sprout,Flower,Dog,Cat,Bird,Fish,PawPrint,Monitor,Laptop,Smartphone,Keyboard,Code,Terminal,Cpu,Settings,Wrench,Hammer,Key,Lock,Shield,Eye,Trash2,RefreshCw,ArrowRight,Check,Circle,Square,Triangle,Diamond,Sparkles} from 'lucide'
 const groups=[
  ['学习 笔记 书 文档 文件夹',{Book,BookOpen,BookMarked,Notebook,NotebookPen,Library,Bookmark,FileText,Files,Folder,FolderOpen,Archive,Inbox,Paperclip,PenLine,Feather}],
@@ -17,7 +15,8 @@ const groups=[
  ['形状 符号',{RefreshCw,ArrowRight,Check,Circle,Square,Triangle,Diamond,Sparkles}]
 ]
 const vectors=new globalThis.Map(groups.flatMap(([,items])=>Object.entries(items)))
-for(const [name,icon] of Object.entries(lines))if(!vectors.has(name))vectors.set(name,icon)
+let full=null,loading=null
+export function loadPickerData(){if(full)return Promise.resolve(full);loading??=import('./picker-data.js').then(m=>{full=m.buildData(groups,vectors);for(const n of document.querySelectorAll('[data-glyph-pending]'))n.replaceWith(glyph(n.dataset.glyphPending));return full});return loading}
 // Avoid displaying the system missing-glyph rectangle on older platforms.
 const probe=document.createElement('canvas')
 probe.width=40;probe.height=38
@@ -34,33 +33,10 @@ function supported(value){
  if(!support.has(value))support.set(value,stamp(value)!==missing)
  return support.get(value)
 }
-const categories=['表情','人物','肤色','动物自然','食物','旅行','活动','物品','符号','旗帜']
-const faces=emoji.filter(e=>e.group!=null&&e.group!==2).sort((a,b)=>a.order-b.order).map(e=>[e.unicode,e.label,[categories[e.group],e.label,...e.tags||[]].join(' ')])
-const shapes=groups.flatMap(([category,items])=>Object.keys(items).map(name=>['icon:'+name,name,category+' '+name.toLowerCase()]))
-const common=new Set(shapes.map(x=>x[0]))
-const keywords=new globalThis.Map()
-const normalized=s=>s.replace(/([a-z])([A-Z])/g,'$1-$2').toLowerCase()
-for(const [key,label,tags] of shapes)keywords.set(normalized(label),tags)
-const vocabulary={book:'书 读 阅读',note:'笔记 记录',file:'文件 文档',folder:'文件夹 目录',house:'主页 首页 房子',home:'主页 首页 家',money:'钱 账单',lock:'锁 私人',star:'星标 最爱 收藏',clock:'时间 时钟 最近',user:'用户 人',heart:'心 喜欢',calendar:'日历 日期',chat:'聊天 消息',sun:'太阳 日',moon:'月亮 夜',arrow:'方向 箭头',circle:'圆形',check:'勾 完成 待办',cloud:'云',image:'图片',camera:'相机',car:'汽车',pen:'笔',music:'音乐',search:'搜索',magnifying:'搜索 放大镜',gear:'设置',bell:'提醒',map:'地图',code:'代码',desktop:'电脑 显示器',game:'游戏',coffee:'咖啡',shopping:'购物',plane:'飞机 旅行',tree:'树',cat:'猫',dog:'狗',phone:'手机 电话',mail:'邮件',lightbulb:'灯泡 创意',flag:'旗帜',flower:'花',apple:'苹果',rocket:'火箭',database:'数据库',gift:'礼物',smile:'笑脸'}
-function tagsFor(key){
- const name=normalized(key)
- return [name,keywords.get(name),...name.split('-').map(k=>vocabulary[k])].join(' ')
-}
-for(const name of vectors.keys())if(!common.has('icon:'+name))shapes.push(['icon:'+name,name,tagsFor(name)])
-for(const item of shapes)item[2]+=' '+tagsFor(item[1])
-// Merge aliases without breaking icons already stored by their old keys.
-const unique=new globalThis.Map()
-for(const row of shapes){
- const fingerprint=JSON.stringify(vectors.get(row[1]))
- const previous=unique.get(fingerprint)
- if(previous)previous[2]+=' '+row[1].toLowerCase()
- else unique.set(fingerprint,row)
-}
-shapes.splice(0,shapes.length,...unique.values())
-const filled=Object.keys(solid).map(k=>['ph:'+k,k,tagsFor(k)])
 export function findEmoji(term){
+ if(!full){loadPickerData();return []}
  const matches=[]
- for(const [face,label,tags] of faces){
+ for(const [face,label,tags] of full.faces){
   if(tags.includes(term)&&supported(face))matches.push([face,label])
   if(matches.length===16)break
  }
@@ -70,30 +46,35 @@ const colors=['#37352f','#898780','#a16c4e','#d87925','#cf9a28','#44866d','#377a
 const make=(tag,txt='')=>{const x=document.createElement(tag);x.textContent=txt;return x}
 export function glyph(value){
  const [,key,tint,width]=value.split(':')
- if(value.startsWith('ph:')&&Object.hasOwn(solid,key)){
+ if(value.startsWith('ph:')&&full&&Object.hasOwn(full.solid,key)){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
   svg.setAttribute('viewBox','0 0 256 256');svg.setAttribute('fill','currentColor')
   svg.style.stroke='none';svg.style.color=colors[Number(tint)]||colors[0]
   if(!Number(tint))svg.dataset.neutral=''
-  for(const d of solid[key]){
+  for(const d of full.solid[key]){
    const path=document.createElementNS(svg.namespaceURI,'path')
    path.setAttribute('d',d);svg.append(path)
   }
   return svg
  }
- if(value.startsWith('icon:')&&vectors.has(key)){
-  const node=createElement(vectors.get(key))
+ if(value.startsWith('icon:')&&(full?full.vectors:vectors).has(key)){
+  const node=createElement((full?full.vectors:vectors).get(key))
   node.style.strokeWidth=['1.4','1.8','2.4'].includes(width)?width:'1.8'
   if(!Number(tint))node.dataset.neutral=""
   node.style.color=colors[Number(tint)]||colors[0]
   return node
  }
+ if(value.startsWith('ph:')||value.startsWith('icon:')){const n=make('span');n.dataset.glyphPending=value;loadPickerData();return n}
  if(/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(value)){
   const img=make('img');img.alt='自定义图标';img.src=value;return img
  }
  return document.createTextNode(value)
 }
 export function setupPicker(root,trigger,commit){
+ let built=false
+ trigger.onclick=async()=>{if(built)return;built=true;root.hidden=false;root.textContent='加载图标…';const data=await loadPickerData();root.replaceChildren();buildPicker(root,trigger,commit,data);trigger.click()}
+}
+function buildPicker(root,trigger,commit,{faces,shapes,filled}){
  let mode=0,tint=0,width='1.8',marking=false
  const getList=key=>{try{return JSON.parse(localStorage.getItem(key)||'[]').filter(v=>typeof v==='string')}catch{return []}}
  let recent=getList('folio.recent'),stars=getList('folio.stars')

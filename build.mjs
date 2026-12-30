@@ -12,7 +12,7 @@ for(const name of readdirSync(dir).sort()){
 }
 const license=['lucide','@phosphor-icons/core'].map(pkg=>readFileSync('node_modules/'+pkg+'/LICENSE','utf8')).join('\n')
 await build({
- entryPoints:['app.js'],bundle:true,minify:true,outfile:'public/app.js',
+ entryPoints:['app.js'],bundle:true,minify:true,splitting:true,format:'esm',outdir:'public',chunkNames:'chunk-[hash]',
  banner:{js:'/*!\n'+license+'\n*/'},
  plugins:[{name:'local-icons',setup(b){
   b.onResolve({filter:/^folio:solid$/},()=>({path:'phosphor',namespace:'pack'}))

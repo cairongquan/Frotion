@@ -1,7 +1,6 @@
 // Notion-style blocks batch: TOC, video/audio/PDF, KaTeX math,
 // toggle headings, date mentions, super/subscript, text alignment.
 import {Node,Mark,Extension} from '@tiptap/core'
-import katex from 'katex'
 import {createElement,ListTree,Clapperboard,AudioLines,FileText,Upload,Link2,Download,ChevronRight,ChevronLeft,Calendar,Sigma,TriangleAlert} from 'lucide'
 import {validAttach,fmtSize,uploadAttachmentFile,registerAttachment,replaceAttachment} from './attach.js'
 const el=t=>document.createElement(t)
@@ -144,14 +143,17 @@ export const PdfBlock=mediaNode('pdf')
 export const insertMedia=(ed,kind)=>ed.chain().focus().insertContent([{type:MEDIA[kind].name},{type:'paragraph'}]).run()
 
 /* ---------- 公式 KaTeX ---------- */
+let katexModule=null
 function renderTex(target,tex,display){
- try{
-  target.innerHTML=katex.renderToString(tex||'',{displayMode:display,throwOnError:true,strict:false})
-  target.classList.remove('mathError');return true
- }catch(e){
-  target.replaceChildren(createElement(TriangleAlert),String(e.message||e).replace(/^KaTeX parse error:\s*/,''))
-  target.classList.add('mathError');return false
- }
+ target.dataset.tex=tex||''
+ if(!document.querySelector('link[data-katex]')){const l=el('link');l.rel='stylesheet';l.href='/katex/katex.min.css';l.dataset.katex='';document.head.append(l)}
+ const draw=katex=>{if(target.dataset.tex!==(tex||''))return
+  try{target.innerHTML=katex.renderToString(tex||'',{displayMode:display,throwOnError:true,strict:false});target.classList.remove('mathError')}
+  catch(e){target.replaceChildren(createElement(TriangleAlert),String(e.message||e).replace(/^KaTeX parse error:\s*/,''));target.classList.add('mathError')}}
+ if(katexModule){draw(katexModule);return true}
+ target.textContent=tex||''
+ import('katex').then(m=>{katexModule=m.default;draw(katexModule)})
+ return true
 }
 export const MathBlock=Node.create({
  name:'mathBlock',group:'block',atom:true,draggable:true,selectable:true,

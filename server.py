@@ -28,6 +28,8 @@ ASSETS={rel:_asset(rel) for rel in
         ('app.js','style.css','sw.js','manifest.webmanifest',
          'katex/katex.min.css')
         if (root/'public'/rel).is_file()}
+for _chunk in (root/'public').glob('chunk-*.js'):
+    ASSETS[_chunk.name]=_asset(_chunk.name)
 _index=(root/'public'/'index.html').read_bytes()
 for _rel in ('app.js','style.css'):
     if _rel in ASSETS:
@@ -213,6 +215,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Vary','Accept-Encoding')
         self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; worker-src 'self' blob:; child-src blob:; connect-src 'self' https:; img-src 'self' data: blob: https:; media-src 'self' https: blob:; frame-src 'self' https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
+        if getattr(self,'_head',False): return
         self.wfile.write(raw)
 
 
@@ -315,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
         a=ASSETS.get(rel)
         if not a: return self.send(404,None)
         q=parse_qs(urlsplit(self.path).query)
-        cache=('public, max-age=31536000, immutable' if q.get('v',[''])[0]==a['hash']
+        cache=('public, max-age=31536000, immutable' if q.get('v',[''])[0]==a['hash'] or rel.startswith('chunk-')
                else 'public, max-age=300')
         if 'gzip' in self.headers.get('Accept-Encoding',''):
             return self.send(200,a['gz'],mime,cache,encoding='gzip')
@@ -365,6 +368,8 @@ class Handler(BaseHTTPRequestHandler):
             raw=gzip.decompress(raw); enc=None
         return self.send(status,raw,mime,'public, max-age=300' if status==200 else 'no-store',encoding=enc)
 
+    def do_HEAD(self):
+        self._head=True;self.do_GET()
     def do_GET(self):
         if self.path.startswith('/mapbox-api/'):
             return self.mapbox_proxy(urlsplit(self.path).path[len('/mapbox-api/'):])
@@ -446,6 +451,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,INDEX['gz'],'text/html; charset=utf-8','no-store',encoding='gzip')
             return self.send(200,INDEX['raw'],'text/html; charset=utf-8','no-store')
         files={'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript')}
+        if re.fullmatch(r'/chunk-[A-Za-z0-9_-]+\.js',_path) and _path[1:] in ASSETS:
+            return self.send_asset(_path[1:],'text/javascript')
         if _path in files:
             name,mime=files[_path]
             if name=='sw.js': return self.send_asset(name,mime) if False else self.send(200,ASSETS[name]['gz'] if 'gzip' in self.headers.get('Accept-Encoding','') else ASSETS[name]['raw'],mime,'no-store',encoding='gzip' if 'gzip' in self.headers.get('Accept-Encoding','') else None)
