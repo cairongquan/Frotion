@@ -46,10 +46,39 @@ try{
  assert.equal(day.places.length,1)
  assert.equal(day.places[0].lat,31.491);assert.equal(day.places[0].lng,120.311)
  assert.equal(day.doc.content.filter(n=>n.type==='recordBlock').length,1)
+ // 健康数据：表格固定子页顶部，录音在下方；重复上传合并更新不重复建表
+ const badHealth=await fetch(url+'/api/watch-health',{method:'POST',
+  headers:{'X-Watch-Key':'wrong','Content-Type':'application/json'},body:'{}'})
+ assert.equal(badHealth.status,401)
+ const health=await fetch(url+'/api/watch-health',{method:'POST',
+  headers:{'X-Watch-Key':key,'Content-Type':'application/json'},
+  body:JSON.stringify({date:r1.date,steps:8432,distance_km:6.18,floors:9,
+   active_energy:512,exercise_minutes:38,stand_hours:11,sleep_hours:7.4,
+   resting_hr:58,hrv:46,spo2:0.98})})
+ assert.equal(health.status,200)
+ const hr=await health.json()
+ assert.equal(hr.ok,true);assert.equal(hr.metrics,10)
+ assert.match(hr.text,/步数 8432步/);assert.match(hr.text,/血氧 98%/)
+ const health2=await fetch(url+'/api/watch-health',{method:'POST',
+  headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},
+  body:JSON.stringify({date:r1.date,steps:9001})})
+ assert.equal(health2.status,200)
+ const wsH=await (await fetch(url+'/api')).json()
+ const dayH=wsH.body.pages.find(p=>p.title===r1.date)
+ const tables=dayH.doc.content.filter(n=>n.type==='table')
+ assert.equal(tables.length,1,'repeat health upload must update one table')
+ assert.equal(dayH.doc.content[0].type,'table','health table must be at top')
+ const tableText=tables[0].content.map(r=>r.content.map(c=>
+  (c.content[0]?.content||[]).map(t=>t.text||'').join('')).join('|')).join('\n')
+ assert.match(tableText,/指标\|数值\|单位/)
+ assert.match(tableText,/步数\|9001\|步/,'steps updated in place')
+ assert.match(tableText,/睡眠\|7.4\|小时/,'partial update keeps other rows')
+ const recIdx=dayH.doc.content.findIndex(n=>n.type==='recordBlock')
+ assert.ok(recIdx>0,'record block stays below health table')
  // 存量修复：地名已解析但时间行没带地点时，重启后 backfill 补上 📍市 区
- day.places[0].name='无锡市 新吴区';day.places[0].city='无锡市'
+ dayH.places[0].name='无锡市 新吴区';dayH.places[0].city='无锡市'
  const put=await fetch(url+'/api',{method:'PUT',headers:{'Content-Type':'application/json','X-Folio-Format':'2'},
-  body:JSON.stringify({rev:ws.rev,body:ws.body})})
+  body:JSON.stringify({rev:wsH.rev,body:wsH.body})})
  assert.equal(put.status,200)
  s.kill();await new Promise(r=>setTimeout(r,300))
  s=spawn('python3',['server.py'],{cwd:dir,env:{...process.env,BIND:'127.0.0.1',PORT:'18790'},stdio:'ignore'})
@@ -66,13 +95,18 @@ try{
  assert.match(fixed,/\d{2}:\d{2}\s+📍无锡市 新吴区/,'time row must carry district place after backfill')
  // real render: open the date subpage, record block must show player
  browser=await chromium.launch({executablePath:exe,args:['--no-sandbox']})
- const page=await browser.newPage({viewport:{width:1100,height:800}})
+ const page=await browser.newPage({viewport:{width:1100,height:1250}})
  const errors=[]
  page.on('pageerror',e=>errors.push(String(e)))
  await page.goto(url+'/')
  await page.waitForSelector('nav .pageEntry')
  await page.locator('nav .pageEntry',{hasText:r1.date}).first().click()
  await page.waitForSelector('.recordBlock .recPlayer')
+ await page.waitForSelector('table')
+ const tableBox=await page.locator('table').first().boundingBox()
+ const recBox=await page.locator('.recordBlock').first().boundingBox()
+ assert.ok(tableBox&&recBox&&tableBox.y<recBox.y,'health table renders above recordings')
+ assert.match(await page.locator('table').first().innerText(),/步数\s+9001\s+步/)
  const title=await page.locator('#title').inputValue()
  assert.equal(title,r1.date)
  assert.deepEqual(errors,[])

@@ -417,6 +417,138 @@ def backfill_places():
         print('backfill_places:',type(e).__name__,flush=True)
 
 
+# 健康指标：(key, 中文名, 单位, 小数位, 别名, 换算)
+# 换算把快捷指令可能传来的原始单位归一到展示单位。
+HEALTH_METRICS=[
+    ('steps','步数','步',0,('step_count','步数'),lambda v:v),
+    ('distance_km','距离','km',2,('distance','distanceKm','步行跑步距离','距离'),
+     lambda v:v/1000 if v>100 else v),
+    ('floors','爬楼','层',0,('flights','flights_climbed','爬楼','已爬楼层'),lambda v:v),
+    ('active_energy','活动能量','kcal',0,('activeEnergy','active_kcal','活动能量','活动卡路里'),lambda v:v),
+    ('exercise_minutes','锻炼','分钟',0,('exercise','exerciseMinutes','锻炼','锻炼分钟'),lambda v:v),
+    ('stand_hours','站立','小时',0,('stand','standHours','站立','站立小时'),lambda v:v),
+    ('sleep_hours','睡眠','小时',1,('sleep','sleepHours','睡眠','睡眠小时'),
+     lambda v:v/3600 if v>48 else v),
+    ('sleep_minutes','睡眠','小时',1,('sleepMinutes','睡眠分钟'),lambda v:v/60),
+    ('resting_hr','静息心率','bpm',0,('restingHeartRate','resting_hr_bpm','静息心率'),lambda v:v),
+    ('hrv','HRV','ms',0,('heart_rate_variability','hrv_ms','心率变异性'),lambda v:v),
+    ('spo2','血氧','%',0,('blood_oxygen','oxygen_saturation','血氧','血氧饱和度'),
+     lambda v:v*100 if v<=1 else v),
+    ('respiratory_rate','呼吸频率','次/分',0,('respiratoryRate','呼吸频率'),lambda v:v),
+    ('weight','体重','kg',1,('weight_kg','体重'),lambda v:v),
+    ('body_fat','体脂','%',1,('bodyFat','body_fat_percent','体脂','体脂率'),
+     lambda v:v*100 if v<=1 else v),
+    ('wrist_temp','手腕温度','°C',1,('wristTemperature','手腕温度'),lambda v:v),
+    ('heart_rate','心率','bpm',0,('heartRate','心率'),lambda v:v),
+]
+
+def _health_number(value):
+    if isinstance(value,bool) or value is None: return None
+    if isinstance(value,(int,float)):
+        return float(value) if value==value and abs(value)!=float('inf') else None
+    if isinstance(value,dict):
+        for k in ('value','amount','quantity','数值'):
+            if k in value: return _health_number(value[k])
+        return None
+    m=re.search(r'-?\d+(?:\.\d+)?',str(value).replace(',',''))
+    return float(m.group()) if m else None
+
+def normalize_health(payload):
+    """JSON -> [(中文名, 数值字符串, 单位)]，按固定顺序，只收已知指标。"""
+    if not isinstance(payload,dict): return []
+    src={}
+    for k,v in payload.items(): src[str(k)]=v
+    nested=payload.get('metrics') or payload.get('health') or payload.get('data')
+    if isinstance(nested,dict):
+        for k,v in nested.items(): src.setdefault(str(k),v)
+    rows=[]; seen=set()
+    for key,label,unit,digits,aliases,convert in HEALTH_METRICS:
+        if label in seen: continue
+        raw=next((src[k] for k in (key,)+aliases if k in src),None)
+        num=_health_number(raw)
+        if num is None: continue
+        num=convert(num)
+        if num<0: continue
+        text=('%.*f'%(digits,num)).rstrip('0').rstrip('.') if digits else str(round(num))
+        rows.append((label,text,unit)); seen.add(label)
+    return rows
+
+def _health_table(rows):
+    def cell(kind,v):
+        para={'type':'paragraph','content':[{'type':'text','text':v}]} if v \
+            else {'type':'paragraph'}
+        return {'type':kind,'content':[para]}
+    return {'type':'table','content':[
+        {'type':'tableRow','content':[cell('tableHeader','指标'),
+                                       cell('tableHeader','数值'),
+                                       cell('tableHeader','单位')]}]+[
+        {'type':'tableRow','content':[cell('tableCell',a),cell('tableCell',b),
+                                       cell('tableCell',c)]} for a,b,c in rows]}
+
+def _is_health_table(node):
+    if not isinstance(node,dict) or node.get('type')!='table': return False
+    content=node.get('content') or []
+    if not content: return False
+    head=[_doc_text(c).strip() for c in content[0].get('content') or []]
+    return head==['指标','数值','单位']
+
+def _health_rows_of(node):
+    rows=[]
+    for row in (node.get('content') or [])[1:]:
+        cells=[_doc_text(c).strip() for c in row.get('content') or []]
+        if len(cells)>=3 and cells[0]: rows.append(tuple(cells[:3]))
+    return rows
+
+def _watch_day(pages,date_str,edited):
+    top=next((p for p in pages if isinstance(p,dict) and p.get('title')=='随时记'
+              and not p.get('parent') and not p.get('trash')),None)
+    if top is None:
+        top={'id':_uid(),'parent':None,'title':'随时记','icon':'⌚',
+             'doc':{'type':'doc','content':[{'type':'paragraph','content':[
+                 {'type':'text','text':'Apple Watch 随时记，录音自动转文字，按日期归档。'}]}]},
+             'edited':edited}
+        pages.append(top)
+    day=next((p for p in pages if isinstance(p,dict) and p.get('title')==date_str
+              and p.get('parent')==top.get('id') and not p.get('trash')),None)
+    if day is None:
+        day={'id':_uid(),'parent':top.get('id'),'title':date_str,'icon':'🎙️',
+             'doc':{'type':'doc','content':[]},'edited':edited,'attachments':[]}
+        pages.append(day)
+    return top,day
+
+def upsert_watch_health(rows,date_str,now):
+    """健康表格固定在日期子页顶部；重复上传合并更新，录音块留在下方。
+    Caller must hold workspace_lock. Returns rev."""
+    edited=int(now.timestamp()*1000)
+    with closing(sqlite3.connect(db)) as c:
+        c.execute('BEGIN IMMEDIATE')
+        rev,raw=c.execute('SELECT rev,body FROM workspace WHERE id=1').fetchone()
+        body=json.loads(raw) if raw and raw!='null' else None
+        if not isinstance(body,dict) or not isinstance(body.get('pages'),list):
+            body={'pages':[]}
+        top,day=_watch_day(body['pages'],date_str,edited)
+        doc=day.get('doc')
+        if not isinstance(doc,dict) or not isinstance(doc.get('content'),list):
+            doc={'type':'doc','content':[]}; day['doc']=doc
+        content=doc['content']
+        old_idx=next((i for i,n in enumerate(content) if _is_health_table(n)),None)
+        merged={}
+        if old_idx is not None:
+            for label,value,unit in _health_rows_of(content[old_idx]):
+                merged[label]=(label,value,unit)
+            content.pop(old_idx)
+        for label,value,unit in rows: merged[label]=(label,value,unit)
+        order={label:i for i,(_,label,_,_,_,_) in enumerate(HEALTH_METRICS)}
+        final=sorted(merged.values(),key=lambda r:order.get(r[0],99))
+        content.insert(0,_health_table(final))
+        day['edited']=edited; top['edited']=edited
+        changed=c.execute('UPDATE workspace SET rev=rev+1,body=? WHERE id=1 AND rev=?',
+                          (json.dumps(body,ensure_ascii=False),rev)).rowcount
+        if not changed:
+            c.rollback(); raise RuntimeError('工作区并发冲突，请重试')
+        c.commit()
+    return rev+1
+
 def append_watch_record(aid,name,size,duration,peaks,segments,now,place=None):
     """Create 随时记 / YYYY-MM-DD pages as needed and append a record block.
     Caller must hold workspace_lock. Returns (date_str, rev)."""
@@ -428,21 +560,7 @@ def append_watch_record(aid,name,size,duration,peaks,segments,now,place=None):
         body=json.loads(raw) if raw and raw!='null' else None
         if not isinstance(body,dict) or not isinstance(body.get('pages'),list):
             body={'pages':[]}
-        pages=body['pages']
-        top=next((p for p in pages if isinstance(p,dict) and p.get('title')=='随时记'
-                  and not p.get('parent') and not p.get('trash')),None)
-        if top is None:
-            top={'id':_uid(),'parent':None,'title':'随时记','icon':'⌚',
-                 'doc':{'type':'doc','content':[{'type':'paragraph','content':[
-                     {'type':'text','text':'Apple Watch 随时记，录音自动转文字，按日期归档。'}]}]},
-                 'edited':edited}
-            pages.append(top)
-        day=next((p for p in pages if isinstance(p,dict) and p.get('title')==date_str
-                  and p.get('parent')==top.get('id') and not p.get('trash')),None)
-        if day is None:
-            day={'id':_uid(),'parent':top.get('id'),'title':date_str,'icon':'🎙️',
-                 'doc':{'type':'doc','content':[]},'edited':edited,'attachments':[]}
-            pages.append(day)
+        top,day=_watch_day(body['pages'],date_str,edited)
         if place:
             if not isinstance(day.get('places'),list): day['places']=[]
             entry=dict(place,t=edited)
@@ -558,10 +676,49 @@ class Handler(BaseHTTPRequestHandler):
         (attach_dir/m.group(1)).unlink(missing_ok=True)
         return self.send(200,dict(ok=True))
 
-    def watch_upload(self):
+    def watch_authorized(self):
         provided=(self.headers.get('X-Watch-Key') or
                   (self.headers.get('Authorization') or '').removeprefix('Bearer ')).strip()
-        if not provided or not hmac.compare_digest(provided,watch_key()):
+        return bool(provided) and hmac.compare_digest(provided,watch_key())
+
+    def watch_health(self):
+        if not self.watch_authorized():
+            self.close_connection=True
+            return self.send(401,dict(ok=False,error='密钥不正确'))
+        try:
+            n=int(self.headers.get('Content-Length','-1'))
+        except ValueError:
+            return self.send(400,dict(ok=False,error='bad length'))
+        if n<=0: return self.send(400,dict(ok=False,error='没有收到健康数据'))
+        if n>65536:
+            self.close_connection=True
+            return self.send(413,dict(ok=False,error='健康数据过大（上限 64KB）'))
+        raw=self.rfile.read(n)
+        if len(raw)!=n: return self.send(400,dict(ok=False,error='上传中断'))
+        try:
+            payload=json.loads(raw.decode('utf-8'))
+        except (UnicodeDecodeError,ValueError):
+            return self.send(400,dict(ok=False,error='请求正文不是 JSON'))
+        rows=normalize_health(payload)
+        if not rows:
+            return self.send(400,dict(ok=False,error='没有可识别的健康指标'))
+        now=datetime.now(SHANGHAI)
+        date_str=str(payload.get('date') or now.strftime('%Y-%m-%d')).strip()
+        try:
+            datetime.strptime(date_str,'%Y-%m-%d')
+        except ValueError:
+            return self.send(400,dict(ok=False,error='date 格式应为 YYYY-MM-DD'))
+        try:
+            with workspace_lock:
+                rev=upsert_watch_health(rows,date_str,now)
+        except Exception as e:
+            return self.send(500,dict(ok=False,error=str(e)[:200]))
+        text='；'.join('%s %s%s'%r for r in rows)
+        return self.send(200,dict(ok=True,page='随时记',date=date_str,
+                                  metrics=len(rows),text=text,rev=rev))
+
+    def watch_upload(self):
+        if not self.watch_authorized():
             self.close_connection=True
             return self.send(401,dict(ok=False,error='密钥不正确'))
         try:
@@ -664,6 +821,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if urlsplit(self.path).path=='/api/watch-upload':
             return self.watch_upload()
+        if urlsplit(self.path).path=='/api/watch-health':
+            return self.watch_health()
         if self.path=='/preview':
             if self.headers.get('X-Folio-Format')!='2': return self.send(400,{})
             if not slots.acquire(False): return self.send(429,{})
