@@ -1,4 +1,5 @@
-import json, os, sqlite3, gzip, hashlib, re, shutil, uuid
+import json, os, sqlite3, gzip, hashlib, re, shutil, uuid, hmac, secrets, html
+from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from contextlib import closing
@@ -13,6 +14,7 @@ with closing(sqlite3.connect(db)) as c:
     c.execute('CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, mime TEXT, data BLOB)')
     c.execute('CREATE TABLE IF NOT EXISTS workspace(id INTEGER PRIMARY KEY, rev INTEGER, body TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY, name TEXT, mime TEXT, size INTEGER)')
+    c.execute('CREATE TABLE IF NOT EXISTS watch_uploads(hash TEXT PRIMARY KEY, aid TEXT, page TEXT, date TEXT, text TEXT, created INTEGER)')
     c.execute("INSERT OR IGNORE INTO workspace VALUES(1,0,'null')")
     c.commit()
 
@@ -196,6 +198,133 @@ def run_transcribe(aid):
         except Exception as e:
             job.update(state='error',error=str(e)[:200])
 
+# --- Apple Watch 随时记 upload ---
+workspace_lock=threading.Lock()
+watch_lock=threading.Lock()
+SHANGHAI=timezone(timedelta(hours=8))
+
+def watch_key():
+    key=os.environ.get('WATCH_KEY','').strip()
+    if key: return key
+    f=data/'watch_key'
+    if f.is_file():
+        key=f.read_text().strip()
+        if key: return key
+    key=secrets.token_urlsafe(24)
+    f.write_text(key+'\n')
+    try: os.chmod(f,0o600)
+    except OSError: pass
+    return key
+
+def transcribe_path(path):
+    """Synchronous sherpa-onnx transcription of a 16k mono wav. Returns segments."""
+    if not asr_bin.is_file():
+        raise RuntimeError('转写模型未部署到服务器')
+    duration=wav_duration(path)
+    cmd=[str(asr_bin),
+         '--silero-vad-model='+str(asr_dir/'silero_vad.onnx'),
+         '--paraformer='+str(asr_dir/'model.int8.onnx'),
+         '--tokens='+str(asr_dir/'tokens.txt'),
+         '--num-threads=2',str(path)]
+    env=dict(os.environ,LD_LIBRARY_PATH=str(asr_dir/'lib'))
+    with asr_sem:
+        proc=subprocess.run(cmd,capture_output=True,text=True,
+                            timeout=max(180,duration*15+60),env=env)
+    segments=parse_asr_output(proc.stdout or '',duration)
+    if proc.returncode!=0 and not segments:
+        raise RuntimeError('识别进程失败（code %s）'%proc.returncode)
+    return segments,duration
+
+def wav_peaks(path,buckets=72):
+    try:
+        with contextlib.closing(wave.open(str(path))) as w:
+            frames=w.readframes(w.getnframes())
+            width=w.getsampwidth(); chans=w.getnchannels()
+        if width!=2 or not frames: return [0.15]*buckets
+        import array
+        samples=array.array('h'); samples.frombytes(frames[:len(frames)//2*2])
+        if chans>1: samples=samples[::chans]
+        peaks=[]; step=max(1,len(samples)//buckets)
+        for i in range(0,len(samples),step):
+            chunk=samples[i:i+step]
+            peaks.append(round(max(abs(s) for s in chunk)/32768,2) if chunk else 0.04)
+        return (peaks+[0.04]*buckets)[:buckets]
+    except Exception:
+        return [0.15]*buckets
+
+def convert_to_wav16k(src,dst):
+    ffmpeg=shutil.which('ffmpeg') or ('/usr/bin/ffmpeg' if os.path.exists('/usr/bin/ffmpeg') else None)
+    if not ffmpeg:
+        raise RuntimeError('服务器未部署 ffmpeg，无法解码该音频格式')
+    proc=subprocess.run([ffmpeg,'-v','error','-y','-i',str(src),
+                         '-ac','1','-ar','16000','-af','dynaudnorm=f=150:g=15',
+                         '-c:a','pcm_s16le','-f','wav',str(dst)],
+                        capture_output=True,text=True,timeout=600)
+    if proc.returncode!=0 or not dst.is_file() or dst.stat().st_size<100:
+        raise RuntimeError('音频解码失败：'+(proc.stderr or '')[:160])
+
+def _uid():
+    return secrets.token_hex(12)
+
+def append_watch_record(aid,name,size,duration,peaks,segments,now):
+    """Create 随时记 / YYYY-MM-DD pages as needed and append a record block.
+    Caller must hold workspace_lock. Returns (date_str, rev)."""
+    date_str=now.strftime('%Y-%m-%d'); time_str=now.strftime('%H:%M')
+    edited=int(now.timestamp()*1000)
+    with closing(sqlite3.connect(db)) as c:
+        c.execute('BEGIN IMMEDIATE')
+        rev,raw=c.execute('SELECT rev,body FROM workspace WHERE id=1').fetchone()
+        body=json.loads(raw) if raw and raw!='null' else None
+        if not isinstance(body,dict) or not isinstance(body.get('pages'),list):
+            body={'pages':[]}
+        pages=body['pages']
+        top=next((p for p in pages if isinstance(p,dict) and p.get('title')=='随时记'
+                  and not p.get('parent') and not p.get('trash')),None)
+        if top is None:
+            top={'id':_uid(),'parent':None,'title':'随时记','icon':'⌚',
+                 'doc':{'type':'doc','content':[{'type':'paragraph','content':[
+                     {'type':'text','text':'Apple Watch 随时记，录音自动转文字，按日期归档。'}]}]},
+                 'edited':edited}
+            pages.append(top)
+        day=next((p for p in pages if isinstance(p,dict) and p.get('title')==date_str
+                  and p.get('parent')==top.get('id') and not p.get('trash')),None)
+        if day is None:
+            day={'id':_uid(),'parent':top.get('id'),'title':date_str,'icon':'🎙️',
+                 'doc':{'type':'doc','content':[]},'edited':edited,'attachments':[]}
+            pages.append(day)
+        if not isinstance(day.get('attachments'),list): day['attachments']=[]
+        if not any(isinstance(a,dict) and a.get('id')==aid for a in day['attachments']):
+            day['attachments'].append({'id':aid,'name':name,'size':size,
+                                       'mime':'audio/wav','kind':'record'})
+        attrs={'aid':aid,'name':name,'size':size,
+               'duration':round(duration,1),'peaks':json.dumps(peaks),
+               'segments':json.dumps(segments,ensure_ascii=False),
+               'status':'done' if segments else '','collapsed':False}
+        doc=day.get('doc')
+        if isinstance(doc,dict) and isinstance(doc.get('content'),list):
+            doc['content'].append({'type':'paragraph','content':[
+                {'type':'text','text':time_str,'marks':[{'type':'bold'}]}]})
+            doc['content'].append({'type':'recordBlock','attrs':attrs})
+            doc['content'].append({'type':'paragraph'})
+        elif isinstance(doc,str):
+            esc=lambda v: html.escape(str(v),quote=True)
+            day['doc']=doc+('<p><strong>'+time_str+'</strong></p>'
+                '<div data-record data-aid="'+esc(aid)+'" data-name="'+esc(name)
+                +'" data-duration="'+esc(attrs['duration'])
+                +'" data-segments="'+esc(attrs['segments'])+'"></div><p></p>')
+        else:
+            day['doc']={'type':'doc','content':[
+                {'type':'paragraph','content':[
+                    {'type':'text','text':time_str,'marks':[{'type':'bold'}]}]},
+                {'type':'recordBlock','attrs':attrs},{'type':'paragraph'}]}
+        day['edited']=edited; top['edited']=edited
+        changed=c.execute('UPDATE workspace SET rev=rev+1,body=? WHERE id=1 AND rev=?',
+                          (json.dumps(body,ensure_ascii=False),rev)).rowcount
+        if not changed:
+            c.rollback(); raise RuntimeError('工作区并发冲突，请重试')
+        c.commit()
+    return date_str,rev+1
+
 MAPBOX_POOL=queue.Queue(maxsize=8)
 
 class Handler(BaseHTTPRequestHandler):
@@ -256,7 +385,97 @@ class Handler(BaseHTTPRequestHandler):
         (attach_dir/m.group(1)).unlink(missing_ok=True)
         return self.send(200,dict(ok=True))
 
+    def watch_upload(self):
+        provided=(self.headers.get('X-Watch-Key') or
+                  (self.headers.get('Authorization') or '').removeprefix('Bearer ')).strip()
+        if not provided or not hmac.compare_digest(provided,watch_key()):
+            self.close_connection=True
+            return self.send(401,dict(ok=False,error='密钥不正确'))
+        try:
+            n=int(self.headers.get('Content-Length','-1'))
+        except ValueError:
+            return self.send(400,dict(ok=False,error='bad length'))
+        if n<=0: return self.send(400,dict(ok=False,error='没有收到音频文件'))
+        if n>64*1024*1024:
+            self.close_connection=True
+            return self.send(413,dict(ok=False,error='录音文件过大（上限 64MB）'))
+        raw=self.rfile.read(n)
+        if len(raw)!=n: return self.send(400,dict(ok=False,error='上传中断'))
+        name=parse_qs(urlsplit(self.path).query).get('name',[''])[0]
+        ctype=self.headers.get('Content-Type') or ''
+        if ctype.lower().startswith('multipart/form-data'):
+            m=re.search(r'boundary="?([^";]+)"?',ctype)
+            if not m: return self.send(400,dict(ok=False,error='multipart 格式不正确'))
+            boundary=('--'+m.group(1)).encode()
+            found=None
+            for part in raw.split(boundary):
+                head,sep,payload=part.partition(b'\r\n\r\n')
+                if not sep or b'filename=' not in head: continue
+                fm=re.search(rb'filename="([^"]*)"',head)
+                if fm and not name: name=fm.group(1).decode('utf-8','replace')
+                found=payload[:-2] if payload.endswith(b'\r\n') else payload
+                break
+            if not found: return self.send(400,dict(ok=False,error='multipart 里没有文件'))
+            raw=found
+        digest=hashlib.sha256(raw).hexdigest()
+        with closing(sqlite3.connect(db)) as c:
+            row=c.execute('SELECT aid,date,text FROM watch_uploads WHERE hash=?',(digest,)).fetchone()
+        if row:
+            return self.send(200,dict(ok=True,duplicate=True,page='随时记',
+                                      date=row[1],text=row[2] or ''))
+        ext=os.path.splitext(name)[1].lower()
+        if ext not in ('.m4a','.wav','.mp3','.aac','.ogg','.flac','.webm','.caf','.aiff'):
+            ext='.m4a' if raw[4:8]==b'ftyp' else '.wav' if raw[:4]==b'RIFF' else '.m4a'
+        now=datetime.now(SHANGHAI)
+        stamp=now.strftime('%Y-%m-%d %H:%M')
+        aid=uuid.uuid4().hex
+        src=attach_dir/(aid+'.src'+ext); wav=attach_dir/aid
+        segments=[]; duration=0; warn=''
+        try:
+            src.write_bytes(raw)
+            try:
+                convert_to_wav16k(src,wav)
+            except Exception as e:
+                if ext=='.wav':
+                    shutil.copyfile(src,wav)
+                else:
+                    raise
+            duration=wav_duration(wav)
+            if duration<=0: raise RuntimeError('音频时长为 0')
+            try:
+                segments,duration=transcribe_path(wav)
+            except Exception as e:
+                warn='转写失败：'+str(e)[:160]
+            peaks=wav_peaks(wav)
+            rec_name='随时记 '+stamp+'.wav'; size=wav.stat().st_size
+            text='\n'.join(s['text'] for s in segments)
+            with watch_lock:
+                with closing(sqlite3.connect(db)) as c:
+                    row=c.execute('SELECT aid,date,text FROM watch_uploads WHERE hash=?',(digest,)).fetchone()
+                if row:
+                    wav.unlink(missing_ok=True)
+                    return self.send(200,dict(ok=True,duplicate=True,page='随时记',
+                                              date=row[1],text=row[2] or ''))
+                with workspace_lock:
+                    date_str,rev=append_watch_record(aid,rec_name,size,duration,peaks,segments,now)
+                    with closing(sqlite3.connect(db)) as c:
+                        c.execute('INSERT INTO attachments VALUES(?,?,?,?)',
+                                  (aid,rec_name,'audio/wav',size))
+                        c.execute('INSERT INTO watch_uploads VALUES(?,?,?,?,?,?)',
+                                  (digest,aid,'随时记',date_str,text,int(now.timestamp())))
+                        c.commit()
+            return self.send(200,dict(ok=True,duplicate=False,page='随时记',date=date_str,
+                                      time=now.strftime('%H:%M'),text=text,
+                                      duration=round(duration,1),warning=warn))
+        except Exception as e:
+            wav.unlink(missing_ok=True)
+            return self.send(422,dict(ok=False,error=str(e)[:200]))
+        finally:
+            src.unlink(missing_ok=True)
+
     def do_POST(self):
+        if urlsplit(self.path).path=='/api/watch-upload':
+            return self.watch_upload()
         if self.path=='/preview':
             if self.headers.get('X-Folio-Format')!='2': return self.send(400,{})
             if not slots.acquire(False): return self.send(429,{})
@@ -477,7 +696,7 @@ class Handler(BaseHTTPRequestHandler):
             body.encode()
         except (KeyError,ValueError,TypeError,RecursionError):
             return self.send(400,None)
-        with closing(sqlite3.connect(db)) as c:
+        with workspace_lock, closing(sqlite3.connect(db)) as c:
             changed=c.execute('UPDATE workspace SET rev=rev+1,body=? WHERE id=1 AND rev=?',(body,rev)).rowcount
             c.commit()
         self.send(200 if changed else 409,dict(rev=rev+1) if changed else None)

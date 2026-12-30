@@ -99,6 +99,7 @@ Remove-Item Env:BOOKMARK_TEST
 - [x] PWA 与桌面应用：manifest+service worker、独立窗口打开
 - [x] 深/浅色主题、快捷键、回收站、搜索、最爱
 - [x] 编辑地点记录：编辑时浏览器定位自动记录坐标与区级地名（移动 >500m 或城市变化记一条）、页面顶部 📍市 区+历史列表（无地图页/地图块）
+- [x] Apple Watch 随时记：快捷指令录音上传（密钥校验）、服务端解码转写、自动归档「随时记/YYYY-MM-DD」子页面（见 [docs/WATCH.md](docs/WATCH.md)）
 
 ### 待实现
 - [ ] Embed 嵌入块（YouTube/B站/Figma 等）

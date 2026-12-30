@@ -5,6 +5,7 @@ RUN npm ci
 COPY scenes.js bookmark.js grid.js snippet.js pages.js media.js blocks.js build.mjs app.js picker.js picker-data.js writing.js markdown.js attach.js notion.js record.js map.js .
 RUN npm run build
 FROM python:3.13-alpine
+RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY public/index.html public/style.css public/manifest.webmanifest public/sw.js ./public/
 COPY public/icons ./public/icons
