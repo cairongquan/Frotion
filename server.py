@@ -620,7 +620,7 @@ def append_watch_record(aid,name,size,duration,peaks,segments,now,place=None):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
-    def send(self, status, value, mime='application/json', cache='no-store', encoding=None):
+    def send(self, status, value, mime='application/json', cache='no-store', encoding=None, headers=None):
         raw = value if isinstance(value,bytes) else json.dumps(value,ensure_ascii=False).encode()
         if encoding is None and len(raw)>2048 and 'gzip' in self.headers.get('Accept-Encoding','') \
            and mime.split(';')[0] in ('application/json','text/html','text/javascript','text/css','application/manifest+json','image/svg+xml'):
@@ -630,10 +630,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Cache-Control',cache)
+        for _k,_v in (headers or {}).items(): self.send_header(_k,_v)
         if encoding:
             self.send_header('Content-Encoding',encoding)
             self.send_header('Vary','Accept-Encoding')
-        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; worker-src 'self' blob:; child-src blob:; connect-src 'self' https:; img-src 'self' data: blob: https:; media-src 'self' https: blob:; frame-src 'self' https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'sha256-A/z8ExZaawBMDyUc9zi2o6U146XMjOkruGuasTehf8Q='; worker-src 'self' blob:; child-src blob:; connect-src 'self' https:; img-src 'self' data: blob: https:; media-src 'self' https: blob:; frame-src 'self' https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         if getattr(self,'_head',False): return
         self.wfile.write(raw)
@@ -1010,9 +1011,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200,(root/'public'/self.path[1:]).read_bytes(),'image/png','public, max-age=604800, immutable')
         _path=urlsplit(self.path).path
         if _path=='/':
+            _link=', '.join(f'</{_r}?v={ASSETS[_r]["hash"]}>; rel=preload; as={"style" if _r=="style.css" else "script"}' for _r in ('style.css','app.js') if _r in ASSETS)
+            _cache='public, max-age=0, s-maxage=60, stale-while-revalidate=300'
             if 'gzip' in self.headers.get('Accept-Encoding',''):
-                return self.send(200,INDEX['gz'],'text/html; charset=utf-8','no-store',encoding='gzip')
-            return self.send(200,INDEX['raw'],'text/html; charset=utf-8','no-store')
+                return self.send(200,INDEX['gz'],'text/html; charset=utf-8',_cache,encoding='gzip',headers={'Link':_link})
+            return self.send(200,INDEX['raw'],'text/html; charset=utf-8',_cache,headers={'Link':_link})
         files={'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css'),'/manifest.webmanifest':('manifest.webmanifest','application/manifest+json'),'/sw.js':('sw.js','text/javascript')}
         if re.fullmatch(r'/chunk-[A-Za-z0-9_-]+\.js',_path) and _path[1:] in ASSETS:
             return self.send_asset(_path[1:],'text/javascript')
