@@ -1,6 +1,6 @@
 /* Frotion service worker: static shell cache only.
    API / media / attachments are never cached, so note data is always fresh. */
-const CACHE = 'frotion-shell-v2';
+const CACHE = 'frotion-shell-v3';
 const SHELL = ['/', '/style.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {

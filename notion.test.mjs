@@ -101,7 +101,7 @@ try{
  // 媒体条目不进底部附件列表
  assert.equal(await p.locator('#attachments').isVisible(),false)
  // 版本号
- assert.match(await p.locator('#version').innerText(),/v1\.0\.1/)
+ assert.match(await p.locator('#version').innerText(),/v1\.1\.0/)
  // TOC 点击跳转不报错
  await p.locator('.tocItem').first().click()
  // 日期弹层：Notion 式日历，默认选中当前日期，点选即生效

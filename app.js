@@ -7,8 +7,9 @@ import {parseMarkdown,exportMarkdown} from './markdown.js'
 import {TocBlock,VideoBlock,AudioBlock,PdfBlock,MathBlock,InlineMath,ToggleHeading,DateMention,Superscript,Subscript,TextAlign,setAlign} from './notion.js'
 import {AttachRef,initAttachments,renderAttachments,chooseAttachments,attachProps,syncAttachments} from './attach.js'
 import {RecordBlock} from './record.js'
+import {recordEditPlace,openMapPage,placeLabel} from './map.js'
 import {Column,Split} from './blocks.js'
-import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon} from "lucide"
+import {Trash2,Undo2 as RestoreIcon,Plus,ArrowUp,Smile,Image as Landscape,House,Clock,Files,FileText,ArrowDownUp,Sun,Moon,Map as MapIcon,MapPin} from "lucide"
 import {glyph,setupPicker} from './picker.js'
 import {extensions,attach} from './writing.js'
 import {Editor} from '@tiptap/core'
@@ -29,6 +30,7 @@ function change(target=page){
   if(target===page)refreshEdited()
  }
  dirty=true;seq++;clearTimeout(timer)
+ if(target&&target===page)recordEditPlace(target,()=>{refreshEdited();change(target)})
  if(conflict)return
  if(status.textContent!=='待保存')status.textContent='待保存'
  timer=setTimeout(save,550)
@@ -130,7 +132,7 @@ function pageButton(p){
 }
 function refreshEdited(){
  const stamp=$('#lastEdited'),ms=Number(page?.edited)
- if(library||!(ms>0&&ms<=8.64e15)){stamp.hidden=true;return}
+ if(library||!(ms>0&&ms<=8.64e15)){stamp.hidden=true;$('#placeStamp').hidden=true;return}
  const minutes=Math.floor((Date.now()-ms)/60000)
  const unit=[[525600,'年'],[43200,'个月'],[1440,'天'],[60,'小时'],[1,'分钟']].find(([size])=>minutes>=size)
  const relative=unit?Math.floor(minutes/unit[0])+unit[1]+'前':'刚刚'
@@ -140,6 +142,13 @@ function refreshEdited(){
  stamp.dateTime=date.toISOString()
  stamp.title='上次编辑：'+date.toLocaleString('zh-CN')
  stamp.hidden=false
+ const placeBtn=$('#placeStamp'),places=Array.isArray(page.places)?page.places:[]
+ const last=places[places.length-1]
+ if(last){
+  placeBtn.textContent='📍 '+placeLabel(last)
+  placeBtn.title='编辑地点历史（'+places.length+' 条）'
+  placeBtn.hidden=false
+ }else placeBtn.hidden=true
 }
 setInterval(refreshEdited,15000)
 document.addEventListener('visibilitychange',refreshEdited)
@@ -261,7 +270,7 @@ function theme(dark){
  $('#theme').replaceChildren(createElement(dark?Sun:Moon))
 }
 theme(localStorage.appearance!=='light')
-$('#theme').onclick=()=>{const dark=!document.body.classList.contains('dark');theme(dark);localStorage.appearance=dark?'dark':'light'}
+$('#theme').onclick=()=>{const dark=!document.body.classList.contains('dark');theme(dark);localStorage.appearance=dark?'dark':'light';$('#mapPage')._setMapTheme?.(dark)}
 const showCover=coverControls(()=>page,()=>{layout();change()})
 initAttachments({page:()=>page,editor:()=>editor,change})
 function layout(){
@@ -381,6 +390,25 @@ document.addEventListener('click',e=>{
  if(!e.composedPath().includes(document.querySelector('#icons'))&&!e.target.closest('#symbol,#addIcon'))$('#icons').hidden=true
  if(!e.target.closest('aside,#toggle'))document.body.classList.remove('open')
 })
+bind('#mapView',MapIcon,async()=>{
+ const box=$('#mapPage');box.hidden=false;document.body.classList.remove('open')
+ await openMapPage({pages:live(),openPage,container:box,onClose:()=>{box.hidden=true;box.replaceChildren()}})
+})
+$('#placeStamp').onclick=()=>{
+ const box=$('#placeHistory'),places=Array.isArray(page?.places)?[...page.places].reverse():[]
+ box.replaceChildren()
+ const h=el('h3');h.textContent='编辑地点历史';box.append(h)
+ if(!places.length){const e=el('p');e.textContent='暂无地点记录';box.append(e)}
+ for(const pl of places){
+  const row=el('div');row.className='placeRow'
+  const name=el('span');name.textContent='📍 '+placeLabel(pl)
+  const when=el('time');when.textContent=new Date(pl.t).toLocaleString('zh-CN',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+  row.append(name,when);box.append(row)
+ }
+ box.hidden=!box.hidden
+}
+document.addEventListener('click',e=>{if(!e.target.closest('#placeStamp,#placeHistory'))$('#placeHistory').hidden=true})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#placeHistory').hidden=true;const mp=$('#mapPage');if(!mp.hidden){mp.hidden=true;mp.replaceChildren()}}})
 async function load(){
  try{
   const r=await api()
@@ -487,3 +515,5 @@ document.addEventListener('keydown',e=>{
  if(!button||button.hidden)return
  e.preventDefault();button.click()
 })
+
+if('serviceWorker' in navigator&&window.isSecureContext)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))

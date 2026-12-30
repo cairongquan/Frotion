@@ -16,3 +16,4 @@ asr/*.onnx
 asr/sherpa-onnx-*
 asr/tokens.txt
 asr/lib/
+public/mapbox/

@@ -15,7 +15,7 @@
 <aside inert>
 <div class="rail"><button id="home">主页</button><button id="workspaceMenu" title="更多" aria-haspopup="menu"></button><button id="theme" title="切换浅色或深色"></button><button id="find" title="搜索页面"></button><button id="new" title="新建页面"></button></div>
 <label id="search" hidden></label><nav></nav>
-<button id="trash">回收站</button><footer><span id="version">Frotion v1.1.0</span><button id="help" title="键盘快捷键" aria-haspopup="dialog"></button></footer>
+<button id="mapView">地图</button><button id="trash">回收站</button><footer><span id="version">Frotion v1.1.0</span><button id="help" title="键盘快捷键" aria-haspopup="dialog"></button></footer>
 <section id="workspaceMenuPanel" role="menu" hidden><button id="restore" role="menuitem">导入工作区</button><input hidden id="file" type="file" accept=".json"><button id="backup" role="menuitem">导出工作区</button><button id="importMd" role="menuitem" title="导入 Markdown 文件为新页面">导入 Markdown</button><input hidden id="mdFile" type="file" accept=".md,.markdown,.txt" multiple></section>
 <section id="shortcuts" role="dialog" aria-label="键盘快捷键" hidden><h2>键盘快捷键</h2><dl>
 <div><dt>Ctrl/⌘ + S</dt><dd>保存</dd></div>
@@ -33,7 +33,7 @@
 </dl></section>
 </aside>
 <main hidden>
-<header><button id="toggle" title="切换侧栏 · Ctrl+Shift+L"></button><span id="crumb"></span><time id="lastEdited" hidden></time><span id="save"></span><button id="star" title="收藏"></button><button id="more" title="页面设置"></button></header>
+<header><button id="toggle" title="切换侧栏 · Ctrl+Shift+L"></button><span id="crumb"></span><button id="placeStamp" hidden></button><time id="lastEdited" hidden></time><span id="save"></span><button id="star" title="收藏"></button><button id="more" title="页面设置"></button></header>
 <section id="options" hidden><div id="fonts"><button data-font="sans">默认</button><button data-font="serif">衬线</button><button data-font="mono">等宽</button></div>
 <button id="tiny">小字号</button><button id="screen">全屏 · Ctrl+Shift+F</button><button id="wide">全宽显示</button><hr>
 <button id="child">新建子页面</button><button id="promote">移至顶层</button>
@@ -60,9 +60,9 @@
 <article><button id="symbol" title="更换图标"></button><div id="pageActions"><button id="addIcon">添加图标</button><button id="addCover">添加封面</button></div><section id="icons" hidden></section>
 <textarea spellcheck="false" id="title" rows="1" placeholder="无标题" aria-label="页面标题"></textarea>
 <div id="edit"></div><div id="attachments" hidden></div><div id="backlinks" hidden></div><div id="webLinks" hidden></div></article></div></main>
-<section id="pageMenu" hidden></section><div id="marquee" hidden></div>
+<section id="placeHistory" role="dialog" aria-label="编辑地点历史" hidden></section><section id="mapPage" role="dialog" aria-label="地图" hidden></section><section id="pageMenu" hidden></section><div id="marquee" hidden></div>
 <section id="batch" hidden><span></span><button data-do="copy">复制</button><button data-do="up">上移</button><button data-do="down">下移</button><button data-do="delete">删除</button></section>
 <div id="tools" hidden></div>
 <section id="blockMenu" hidden></section><section id="slash" hidden></section>
 <div id="handles" hidden></div><div id="guide" hidden></div>
-<script defer src="/app.js"></script><script>if("serviceWorker" in navigator&&window.isSecureContext){addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}))}</script></body></html>
+<script defer src="/app.js"></script></body></html>

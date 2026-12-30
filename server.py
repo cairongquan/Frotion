@@ -186,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(raw)))
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Cache-Control',cache)
-        self.send_header('Content-Security-Policy',"default-src 'self'; connect-src 'self' https:; img-src 'self' data: blob: https:; media-src 'self' https: blob:; frame-src 'self' https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; worker-src 'self' blob:; child-src blob:; connect-src 'self' https:; img-src 'self' data: blob: https:; media-src 'self' https: blob:; frame-src 'self' https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         if raw is compressed: self.send_header('Content-Encoding','gzip')
         self.end_headers()
         self.wfile.write(raw)
@@ -340,6 +340,11 @@ class Handler(BaseHTTPRequestHandler):
                     if not chunk: break
                     self.wfile.write(chunk); remaining-=len(chunk)
             return
+        if self.path in ('/mapbox/mapbox-gl.js','/mapbox/mapbox-gl.css'):
+            target=root/'public'/self.path[1:]
+            if not target.is_file(): return self.send(404,None)
+            mime='text/javascript' if self.path.endswith('.js') else 'text/css'
+            return self.send(200,target.read_bytes(),mime,'public, max-age=604800, immutable')
         km=re.fullmatch(r'/katex/(katex\.min\.css|fonts/[A-Za-z0-9_.-]+\.(woff2|woff|ttf))',self.path)
         if km:
             target=root/'public'/'katex'/km.group(1)
@@ -364,6 +369,12 @@ class Handler(BaseHTTPRequestHandler):
             if name=='app.js' and 'gzip' in self.headers.get('Accept-Encoding',''):
                 return self.send(200,compressed,mime)
             return self.send(200,(root/'public'/name).read_bytes(),mime)
+        if self.path=='/map-config':
+            token=os.getenv('MAPBOX_TOKEN','').strip()
+            if not token:
+                f=data/'mapbox_token'
+                token=f.read_text().strip() if f.is_file() else ''
+            return self.send(200,dict(token=token))
         if self.path!='/api': return self.send(404,None)
         with closing(sqlite3.connect(db)) as c:
             rev,body=c.execute('SELECT rev,body FROM workspace WHERE id=1').fetchone()
