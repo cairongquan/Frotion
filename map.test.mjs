@@ -16,6 +16,7 @@ assert.equal(shouldRecord([],shenzhen),true)
 assert.equal(shouldRecord([{...shenzhen,t:1}],near),false)
 assert.equal(shouldRecord([{...shenzhen,t:1}],guangzhou),true)
 assert.equal(placeLabel(shenzhen),'深圳市 福田区')
+assert.equal(placeLabel({lat:31.49,lng:120.358,name:'',city:''}),'','coords must not be shown as place name')
 
 const dir=mkdtempSync(join(tmpdir(),'folio-map-')),url='http://127.0.0.1:18790'
 copyFileSync('server.py',join(dir,'server.py'))

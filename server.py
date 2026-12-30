@@ -273,48 +273,61 @@ def mapbox_token():
     f=data/'mapbox_token'
     return f.read_text().strip() if f.is_file() else ''
 
+def _place_name(feats):
+    if not feats: return ''
+    f=feats[0]; ctx=f.get('context') or []
+    city=next((c.get('text','') for c in ctx
+               if str(c.get('id','')).startswith('place')), '') or \
+         next((c.get('text','') for c in ctx
+               if str(c.get('id','')).startswith('region')), '')
+    district=(f.get('text','') if any(t in ('district','locality')
+              for t in f.get('place_type') or []) else '') or \
+             next((c.get('text','') for c in ctx
+                   if str(c.get('id','')).startswith(('district','locality'))), '')
+    return ' '.join(x for x in (city,district) if x) or f.get('text','') or ''
+
 def reverse_place(lat,lng):
-    """Mapbox 逆地理编码到市+区；失败返回空名，绝不阻塞上传。"""
+    """Mapbox 逆地理编码到市+区；失败返回空名，绝不阻塞上传。
+
+    连接池里的 keep-alive 连接可能已被上游悄悄关闭，首次请求会直接
+    抛错；旧实现不重试，于是地点名为空、前端回退显示经纬度。
+    这里重试三次：先用池中连接，失败后一律换新连接。"""
     name=''
     token=mapbox_token()
     if token:
         path=('/geocoding/v5/mapbox.places/%s,%s.json'
               '?language=zh&limit=1&types=district,locality,place&access_token=%s'
               %(lng,lat,quote(token,safe='')))
-        conn=None
-        try:
-            try: conn=MAPBOX_POOL.get_nowait()
-            except queue.Empty:
-                conn=http.client.HTTPSConnection('api.mapbox.com',443,timeout=10,
-                    context=ssl.create_default_context())
-            conn.request('GET',path,headers={'User-Agent':'Frotion/1.1 geocoding',
-                'Accept-Encoding':'gzip','Connection':'keep-alive'})
-            with conn.getresponse() as res:
-                raw=res.read(1024*1024); status=res.status
-                enc=res.getheader('Content-Encoding'); reusable=not res.will_close
-            if reusable:
-                try: MAPBOX_POOL.put_nowait(conn)
-                except queue.Full: conn.close()
-            else: conn.close()
+        for attempt in range(3):
             conn=None
-            if status==200:
-                if enc=='gzip': raw=gzip.decompress(raw)
-                feats=json.loads(raw).get('features') or []
-                if feats:
-                    f=feats[0]; ctx=f.get('context') or []
-                    city=next((c.get('text','') for c in ctx
-                               if str(c.get('id','')).startswith('place')), '') or \
-                         next((c.get('text','') for c in ctx
-                               if str(c.get('id','')).startswith('region')), '')
-                    district=(f.get('text','') if any(t in ('district','locality')
-                              for t in f.get('place_type') or []) else '') or \
-                             next((c.get('text','') for c in ctx
-                                   if str(c.get('id','')).startswith(('district','locality'))), '')
-                    name=' '.join(x for x in (city,district) if x) or f.get('text','') or ''
-        except Exception:
-            if conn:
-                try: conn.close()
-                except Exception: pass
+            try:
+                if attempt==0:
+                    try: conn=MAPBOX_POOL.get_nowait()
+                    except queue.Empty: conn=None
+                if conn is None:
+                    conn=http.client.HTTPSConnection('api.mapbox.com',443,timeout=20,
+                        context=ssl.create_default_context())
+                conn.request('GET',path,headers={'User-Agent':'Frotion/1.1 geocoding',
+                    'Accept-Encoding':'gzip','Connection':'keep-alive'})
+                with conn.getresponse() as res:
+                    raw=res.read(1024*1024); status=res.status
+                    enc=res.getheader('Content-Encoding'); reusable=not res.will_close
+                if reusable:
+                    try: MAPBOX_POOL.put_nowait(conn)
+                    except queue.Full: conn.close()
+                else: conn.close()
+                conn=None
+                if status==200:
+                    if enc=='gzip': raw=gzip.decompress(raw)
+                    name=_place_name(json.loads(raw).get('features') or [])
+                    if name: break
+                else:
+                    print('reverse_place: mapbox status',status,flush=True)
+            except Exception as e:
+                print('reverse_place: attempt',attempt,type(e).__name__,flush=True)
+                if conn:
+                    try: conn.close()
+                    except Exception: pass
     return {'lat':round(lat,6),'lng':round(lng,6),'name':name,
             'city':name.split(' ')[0] if name else ''}
 
@@ -324,6 +337,84 @@ def _distance_m(a,b):
     dlat=rad(b['lat']-a['lat']); dlng=rad(b['lng']-a['lng'])
     h=math.sin(dlat/2)**2+math.cos(rad(a['lat']))*math.cos(rad(b['lat']))*math.sin(dlng/2)**2
     return 2*r*math.asin(math.sqrt(h))
+
+def _doc_text(node):
+    if not isinstance(node,dict): return ''
+    if node.get('type')=='text': return str(node.get('text') or '')
+    return ''.join(_doc_text(c) for c in node.get('content') or [])
+
+def backfill_places():
+    """启动时修复存量地点：空地名重新逆编码，录音时间行补 📍市 区。
+
+    只动 places 里 name 为空的条目和紧跟 recordBlock 的 HH:MM 时间段；
+    逆编码在锁外做，写回时复核 rev，冲突就放弃（下次启动再补）。"""
+    try:
+        with closing(sqlite3.connect(db)) as c:
+            rev,raw=c.execute('SELECT rev,body FROM workspace WHERE id=1').fetchone()
+        body=json.loads(raw) if raw and raw!='null' else None
+        if not isinstance(body,dict) or not isinstance(body.get('pages'),list): return
+        coords={}
+        for p in body['pages']:
+            if not isinstance(p,dict): continue
+            for pl in p.get('places') or []:
+                if isinstance(pl,dict) and not pl.get('name') \
+                   and isinstance(pl.get('lat'),(int,float)) \
+                   and isinstance(pl.get('lng'),(int,float)):
+                    coords[(round(pl['lat'],6),round(pl['lng'],6))]=None
+        resolved={}
+        for lat,lng in list(coords)[:50]:
+            got=reverse_place(lat,lng)
+            if got.get('name'): resolved[(lat,lng)]=got
+        with workspace_lock, closing(sqlite3.connect(db)) as c:
+            c.execute('BEGIN IMMEDIATE')
+            cur_rev,raw=c.execute('SELECT rev,body FROM workspace WHERE id=1').fetchone()
+            if cur_rev!=rev:
+                c.rollback(); return
+            body=json.loads(raw)
+            changed=False
+            for p in body.get('pages') or []:
+                if not isinstance(p,dict): continue
+                places=[pl for pl in p.get('places') or [] if isinstance(pl,dict)]
+                for pl in places:
+                    if not pl.get('name') and isinstance(pl.get('lat'),(int,float)) \
+                       and isinstance(pl.get('lng'),(int,float)):
+                        got=resolved.get((round(pl['lat'],6),round(pl['lng'],6)))
+                        if got:
+                            pl['name']=got['name']; pl['city']=got['city']; changed=True
+                named=[pl for pl in places if pl.get('name')]
+                doc=p.get('doc')
+                if not named or not isinstance(doc,dict) \
+                   or not isinstance(doc.get('content'),list): continue
+                content=doc['content']
+                for i,node in enumerate(content[:-1]):
+                    if not isinstance(node,dict) or node.get('type')!='paragraph': continue
+                    nxt=content[i+1]
+                    if not isinstance(nxt,dict) or nxt.get('type')!='recordBlock': continue
+                    text=_doc_text(node).strip()
+                    m=re.fullmatch(r'(\d{2}:\d{2})(?:\s*📍\s*([-\d.,\s]+))?',text)
+                    if not m: continue
+                    def gap(pl):
+                        t=pl.get('t')
+                        if not isinstance(t,(int,float)): return 10**9
+                        hm=datetime.fromtimestamp(t/1000,SHANGHAI).strftime('%H:%M')
+                        a=int(m.group(1)[:2])*60+int(m.group(1)[3:])
+                        b=int(hm[:2])*60+int(hm[3:])
+                        return abs(a-b)
+                    best=min(named,key=gap)
+                    label='  📍'+best['name']
+                    if text.endswith(best['name']): continue
+                    head=[{'type':'text','text':m.group(1),'marks':[{'type':'bold'}]},
+                          {'type':'text','text':label}]
+                    node['content']=head; changed=True
+            if changed:
+                c.execute('UPDATE workspace SET rev=rev+1,body=? WHERE id=1 AND rev=?',
+                          (json.dumps(body,ensure_ascii=False),rev))
+                c.commit()
+                print('backfill_places: fixed, rev',rev+1,flush=True)
+            else:
+                c.rollback()
+    except Exception as e:
+        print('backfill_places:',type(e).__name__,flush=True)
 
 
 def append_watch_record(aid,name,size,duration,peaks,segments,now,place=None):
@@ -356,10 +447,21 @@ def append_watch_record(aid,name,size,duration,peaks,segments,now,place=None):
             if not isinstance(day.get('places'),list): day['places']=[]
             entry=dict(place,t=edited)
             last=day['places'][-1] if day['places'] else None
+            # 逆编码偶发失败时，借用同日 500m 内已有的地名，时间行不裸奔
+            if not entry.get('name'):
+                near=[pl for pl in day['places']
+                      if isinstance(pl,dict) and pl.get('name')
+                      and _distance_m(pl,entry)<=500]
+                if near:
+                    entry['name']=near[-1]['name']
+                    entry['city']=near[-1].get('city','')
             if not last or (entry.get('city') and last.get('city')
                             and entry['city']!=last['city']) or _distance_m(last,entry)>500:
                 day['places'].append(entry)
                 day['places']=day['places'][-200:]
+            elif entry.get('name') and not last.get('name'):
+                last['name']=entry['name']; last['city']=entry.get('city','')
+            place=entry
         if not isinstance(day.get('attachments'),list): day['attachments']=[]
         if not any(isinstance(a,dict) and a.get('id')==aid for a in day['attachments']):
             day['attachments'].append({'id':aid,'name':name,'size':size,
@@ -785,4 +887,5 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200 if changed else 409,dict(rev=rev+1) if changed else None)
 
 if __name__=='__main__':
+    threading.Thread(target=backfill_places,daemon=True).start()
     ThreadingHTTPServer((os.getenv('BIND','127.0.0.1'),int(os.getenv('PORT','8787'))),Handler).serve_forever()

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 const dir=mkdtempSync(join(tmpdir(),'folio-watch-')),url='http://127.0.0.1:18790'
 copyFileSync('server.py',join(dir,'server.py'))
 cpSync('public',join(dir,'public'),{recursive:true})
-const s=spawn('python3',['server.py'],{cwd:dir,env:{...process.env,BIND:'127.0.0.1',PORT:'18790'},stdio:'ignore'})
+let s=spawn('python3',['server.py'],{cwd:dir,env:{...process.env,BIND:'127.0.0.1',PORT:'18790'},stdio:'ignore'})
 const cache=join(homedir(),'.cache/ms-playwright')
 const exe=readdirSync(cache).filter(d=>d.startsWith('chromium')).sort()
  .map(d=>[join(cache,d,'chrome-linux/chrome'),join(cache,d,'chrome-linux/headless_shell')]).flat().find(existsSync)
@@ -46,6 +46,24 @@ try{
  assert.equal(day.places.length,1)
  assert.equal(day.places[0].lat,31.491);assert.equal(day.places[0].lng,120.311)
  assert.equal(day.doc.content.filter(n=>n.type==='recordBlock').length,1)
+ // 存量修复：地名已解析但时间行没带地点时，重启后 backfill 补上 📍市 区
+ day.places[0].name='无锡市 新吴区';day.places[0].city='无锡市'
+ const put=await fetch(url+'/api',{method:'PUT',headers:{'Content-Type':'application/json','X-Folio-Format':'2'},
+  body:JSON.stringify({rev:ws.rev,body:ws.body})})
+ assert.equal(put.status,200)
+ s.kill();await new Promise(r=>setTimeout(r,300))
+ s=spawn('python3',['server.py'],{cwd:dir,env:{...process.env,BIND:'127.0.0.1',PORT:'18790'},stdio:'ignore'})
+ let fixed=''
+ for(let i=0;i<50;i++){
+  try{
+   const w2=await (await fetch(url+'/api')).json()
+   const d2=w2.body.pages.find(p=>p.title===r1.date)
+   fixed=d2.doc.content.map(n=>(n.content||[]).map(c=>c.text||'').join('')).join('|')
+   if(fixed.includes('📍无锡市 新吴区'))break
+  }catch{}
+  await new Promise(r=>setTimeout(r,200))
+ }
+ assert.match(fixed,/\d{2}:\d{2}\s+📍无锡市 新吴区/,'time row must carry district place after backfill')
  // real render: open the date subpage, record block must show player
  browser=await chromium.launch({executablePath:exe,args:['--no-sandbox']})
  const page=await browser.newPage({viewport:{width:1100,height:800}})

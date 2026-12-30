@@ -143,7 +143,7 @@ function refreshEdited(){
  stamp.title='上次编辑：'+date.toLocaleString('zh-CN')
  stamp.hidden=false
  const placeBtn=$('#placeStamp'),places=Array.isArray(page.places)?page.places:[]
- const last=places[places.length-1]
+ const last=[...places].reverse().find(pl=>placeLabel(pl))
  if(last){
   const label=placeLabel(last)
   if(placeBtn.dataset.label!==label){

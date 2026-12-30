@@ -30,7 +30,8 @@ export function shouldRecord(history,next){
 }
 export function placeLabel(place){
  if(!place)return ''
- return place.name||place.city||(place.lat?.toFixed?.(3)+', '+place.lng?.toFixed?.(3))||''
+ // 地名还没逆编码出来时不显示经纬度（服务端启动会回填），宁可暂缺
+ return place.name||place.city||''
 }
 
 let locating=false,lastCheck=0
