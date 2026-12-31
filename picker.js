@@ -16,7 +16,7 @@ const groups=[
 ]
 const vectors=new globalThis.Map(groups.flatMap(([,items])=>Object.entries(items)))
 let full=null,loading=null
-export function loadPickerData(){if(full)return Promise.resolve(full);loading??=import('./picker-data.js').then(m=>{full=m.buildData(groups,vectors);for(const n of document.querySelectorAll('[data-glyph-pending]'))n.replaceWith(glyph(n.dataset.glyphPending));return full});return loading}
+export function loadPickerData(){if(full)return Promise.resolve(full);loading??=import('./picker-data.js').then(m=>{full=m.buildData(groups,vectors);for(const n of document.querySelectorAll('[data-glyph-pending]'))n.replaceWith(glyph(n.dataset.glyphPending));return full}).catch(e=>{loading=null;throw e});return loading}
 // Avoid displaying the system missing-glyph rectangle on older platforms.
 const probe=document.createElement('canvas')
 probe.width=40;probe.height=38
