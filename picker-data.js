@@ -32,5 +32,5 @@ for(const row of shapes){
 }
 shapes.splice(0,shapes.length,...unique.values())
 const filled=Object.keys(solid).map(k=>['ph:'+k,k,tagsFor(k)])
-return {faces,shapes,filled,vectors,solid}
+return {faces,shapes,filled,vectors,solid,categories}
 }

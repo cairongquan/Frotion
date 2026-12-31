@@ -72,9 +72,9 @@ export function glyph(value){
 }
 export function setupPicker(root,trigger,commit){
  let built=false
- trigger.onclick=async()=>{if(built)return;built=true;root.hidden=false;root.textContent='加载图标…';const data=await loadPickerData();root.replaceChildren();buildPicker(root,trigger,commit,data);trigger.click()}
+ trigger.onclick=async()=>{if(built)return;built=true;root.hidden=false;root.textContent='加载图标…';try{const data=await loadPickerData();root.replaceChildren();buildPicker(root,trigger,commit,data);root.hidden=true;trigger.click()}catch(e){console.error(e);built=false;root.textContent='加载失败，点击重试'}}
 }
-function buildPicker(root,trigger,commit,{faces,shapes,filled}){
+function buildPicker(root,trigger,commit,{faces,shapes,filled,categories}){
  let mode=0,tint=0,width='1.8',marking=false
  const getList=key=>{try{return JSON.parse(localStorage.getItem(key)||'[]').filter(v=>typeof v==='string')}catch{return []}}
  let recent=getList('folio.recent'),stars=getList('folio.stars')
